@@ -527,19 +527,21 @@ export async function buildHome(): Promise<{ rows: HomeRow[]; notes: string[] }>
   const mt: MediaType = ctx.settings.defaultMediaType === 'tv' ? 'tv' : 'movie';
   const base: SearchCriteria = { mediaType: mt, watched: 'unwatched', sort: 'personal' };
   const notes: string[] = [];
-  const rows: HomeRow[] = [];
-  const safe = async (fn: () => Promise<HomeRow | null>) => {
+  // All rows load in parallel; they are shown in this fixed order.
+  const tasks: Promise<HomeRow | null>[] = [];
+  const safe = async (fn: () => Promise<HomeRow | null>): Promise<HomeRow | null> => {
     try {
       const r = await fn();
-      if (r && r.items.length) rows.push(r);
+      return r && r.items.length ? r : null;
     } catch (e) {
       if (e instanceof ApiError && e.kind === 'auth') throw e;
       notes.push((e as Error).message);
+      return null;
     }
   };
 
   // Pool for "Recommended for you": popular + well-rated on your services + recs from your favorites.
-  await safe(async () => {
+  tasks.push(safe(async () => {
     const [a, b] = await Promise.all([
       runSearch({ ...base, minTmdb: 6.5, minVotes: 300 }, { pages: 2 }),
       runSearch({ ...base, sort: 'tmdb_rating', minVotes: 1000 }, { pages: 1 }),
@@ -553,23 +555,23 @@ export async function buildHome(): Promise<{ rows: HomeRow[]; notes: string[] }>
     }
     const unique = [...new Map(pool.map((t) => [t.key, t])).values()];
     return { id: 'recommended', title: 'Recommended for You', subtitle: ctx.profile.feedbackCount ? undefined : 'Rate titles to personalize', items: sortResults(unique).slice(0, 20) };
-  });
+  }));
 
   const seed = ctx.profile.liked[0];
   if (seed) {
-    await safe(async () => {
+    tasks.push(safe(async () => {
       const [smt, sid] = seed.key.split(':');
       const r = await runSearch({ ...base, mediaType: smt as MediaType, similarTo: [{ mediaType: smt as MediaType, id: +sid, title: seed.title }] }, { pages: 1 });
       return { id: 'because', title: `Because You Liked ${seed.title}`, items: r.results.slice(0, 20) };
-    });
+    }));
   }
 
-  await safe(async () => {
+  tasks.push(safe(async () => {
     const r = await runSearch({ ...base, sort: 'tmdb_rating', minVotes: 1500 }, { pages: 2 });
     return { id: 'toprated', title: 'Top Rated on Your Services', subtitle: 'TMDB rating, 1,500+ votes', items: sortResults(r.results, 'tmdb_rating').slice(0, 20) };
-  });
+  }));
 
-  await safe(async () => {
+  tasks.push(safe(async () => {
     const r = await runSearch({ ...base, recentDays: 365, minVotes: 20, sort: 'popularity' }, { pages: 1 });
     return {
       id: 'new',
@@ -577,18 +579,18 @@ export async function buildHome(): Promise<{ rows: HomeRow[]; notes: string[] }>
       subtitle: 'Released in the last year (no source reports "date added")',
       items: r.results.slice(0, 20),
     };
-  });
+  }));
 
-  await safe(async () => {
+  tasks.push(safe(async () => {
     const r = await runSearch({ ...base, minTmdb: 7.2, minVotes: 80, maxVotes: 1200, sort: 'tmdb_rating' }, { pages: 2 });
     return { id: 'gems', title: 'Hidden Gems', subtitle: 'Highly rated, fewer votes', items: r.results.slice(0, 20) };
-  });
+  }));
 
   const topGenre = Object.values(ctx.profile.features)
     .filter((f) => f.feature.startsWith('kw:') || f.feature.startsWith('genre:'))
     .sort((a, b) => b.effective - a.effective)[0];
   if (topGenre && topGenre.effective > 0.15) {
-    await safe(async () => {
+    tasks.push(safe(async () => {
       const name = topGenre.feature.split(':').slice(1).join(':');
       let criteria: SearchCriteria = { ...base };
       if (topGenre.feature.startsWith('genre:')) {
@@ -602,10 +604,10 @@ export async function buildHome(): Promise<{ rows: HomeRow[]; notes: string[] }>
       }
       const r = await runSearch(criteria, { pages: 1 });
       return { id: 'explore', title: `Continue Exploring: ${name}`, subtitle: 'Your strongest taste signal', items: r.results.slice(0, 20) };
-    });
+    }));
   }
 
-  await safe(async () => {
+  tasks.push(safe(async () => {
     const wl = [...ctx.users.values()].filter((u) => u.watchlist && !u.watched);
     if (!wl.length) return null;
     const items = await enrich(
@@ -615,7 +617,8 @@ export async function buildHome(): Promise<{ rows: HomeRow[]; notes: string[] }>
     const allowed = allowedClasses(ctx.settings.availability);
     const watchable = items.filter((t) => isWatchable(t.availability, allowed));
     return { id: 'watchlist', title: 'From Your Watchlist', subtitle: 'Streaming on your services now', items: sortResults(watchable).slice(0, 20) };
-  });
+  }));
 
+  const rows = (await Promise.all(tasks)).filter((r): r is HomeRow => !!r);
   return { rows, notes };
 }
