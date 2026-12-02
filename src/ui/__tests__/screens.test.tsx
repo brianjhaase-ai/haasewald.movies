@@ -73,6 +73,19 @@ jest.mock('@/lib/db/repo', () => {
     getAssistantMessages: async () => [],
     addAssistantMessage: async () => {},
     clearAssistantMessages: async () => {},
+    getEpisodesSeen: async (tvId: number) => new Set(S().episodes.filter((e: any) => e.tvId === tvId).map((e: any) => `${e.season}:${e.episode}`)),
+    getEpisodeCounts: async () => {
+      const m = new Map();
+      for (const e of S().episodes) m.set(e.tvId, { count: (m.get(e.tvId)?.count ?? 0) + 1, lastAt: '2026-12-01' });
+      return m;
+    },
+    setEpisodesSeen: async (tvId: number, eps: any[], seen: boolean) => {
+      const k = (e: any) => `${tvId}:${e.season}:${e.episode}`;
+      const drop = new Set(eps.map(k));
+      S().episodes = S().episodes.filter((e: any) => !drop.has(`${e.tvId}:${e.season}:${e.episode}`));
+      if (seen) S().episodes = [...S().episodes, ...eps.map((e) => ({ tvId, season: e.season, episode: e.episode }))];
+      emitChange('user');
+    },
     getPeople: async () => S().people,
     addPerson: async (name: string) => {
       S().people = [...S().people, { id: S().people.length + 1, name }];
@@ -121,7 +134,7 @@ jest.mock('@/lib/services', () => {
     },
   });
   const catalog: Record<number, any> = {
-    1: raw(1, 'Wind River', [[80, 'Crime'], [53, 'Thriller']]),
+    1: { ...raw(1, 'Wind River', [[80, 'Crime'], [53, 'Thriller']]), seasons: [{ season_number: 1, name: 'Season 1', episode_count: 3 }] },
     2: raw(2, 'Sicario', [[80, 'Crime'], [18, 'Drama']]),
     3: raw(3, 'Free Movie', [[37, 'Western']], { ads: [{ provider_id: 73, provider_name: 'Tubi TV', logo_path: '/t.jpg' }] }),
   };
@@ -152,6 +165,8 @@ jest.mock('@/lib/services', () => {
       searchKeyword: async (q: string) => [{ id: 99, name: q }],
       searchPerson: async (q: string) => [{ id: 77, name: q }],
       trending: async () => list(),
+      season: async (_tvId: number, season: number) =>
+        [1, 2, 3].map((n) => ({ season, episode: n, name: `Episode ${n}`, overview: '', airDate: '2020-01-01', runtime: 45, stillPath: null })),
       findByImdbId: async (imdbId: string) => (imdbId === 'tt1' ? normalizeSummary({ ...catalog[1], media_type: 'movie' }, 'movie') : null),
     },
     omdb: { hasKey: async () => false, ratings: async () => null, testKey: async () => true },
@@ -181,6 +196,7 @@ function resetRepo(kind: 'full' | 'empty') {
     features: new Map(),
     people: [],
     personRatings: [],
+    episodes: [],
   };
   // Drop the app's in-memory caches so each test starts from this data.
   jest.requireActual('@/lib/events').emitChange('restore');
@@ -212,6 +228,7 @@ const SCREENS: [string, () => React.ComponentType, Record<string, string>][] = [
   ['Pick', () => require('@/app/pick').default, {}],
   ['Import', () => require('@/app/settings/import').default, {}],
   ['Household', () => require('@/app/settings/household').default, {}],
+  ['Episodes', () => require('@/app/episodes/[id]/[season]').default, { id: '1', season: '1' }],
 ];
 
 jest.setTimeout(20000);
@@ -401,6 +418,22 @@ describe('key flows', () => {
     expect(both.rows.flatMap((r: any) => r.items.map((t: any) => t.key))).not.toContain('movie:1');
     const mine = await buildHome('unwatched', 'me');
     expect(mine.rows.flatMap((r: any) => r.items.map((t: any) => t.key))).toContain('movie:1');
+  });
+
+  test('Episodes: check off episodes; progress and Continue Watching follow', async () => {
+    (global as any).__params = { id: '1', season: '1' };
+    const Episodes = require('@/app/episodes/[id]/[season]').default;
+    await render(<Episodes />);
+    await waitFor(() => expect(screen.getByText('0 of 3 episodes seen · Next up: S1 E1')).toBeTruthy());
+    await fireEvent.press(screen.getAllByLabelText('Tap to mark seen')[0]);
+    await waitFor(() => expect(screen.getByText('1 of 3 episodes seen · Next up: S1 E2')).toBeTruthy());
+    const { buildHome } = require('@/lib/engine');
+    const home = await buildHome();
+    expect(home.rows[0]).toMatchObject({ id: 'continue', title: 'Continue Watching' });
+    await fireEvent.press(screen.getByText('Mark all of season 1 seen'));
+    await waitFor(() => expect(screen.getByText('3 of 3 episodes seen · All caught up')).toBeTruthy());
+    const after = await buildHome();
+    expect(after.rows.find((r: any) => r.id === 'continue')).toBeUndefined();
   });
 });
 

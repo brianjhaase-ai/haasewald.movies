@@ -4,6 +4,7 @@ import {
   getAllTitleFeatures,
   getAllUserTitles,
   getOverrides,
+  getEpisodeCounts,
   getPeople,
   getPersonRatings,
   type Person,
@@ -617,6 +618,22 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
       return null;
     }
   };
+
+  // Shows you've started but not finished (episode tracking), most recently watched first.
+  if (who === 'me') {
+    tasks.push(safe(async () => {
+      const counts = await getEpisodeCounts();
+      if (!counts.size) return null;
+      const ids = [...counts.entries()].sort((x, y) => y[1].lastAt.localeCompare(x[1].lastAt)).map(([id]) => id);
+      const items = await enrich(ids.slice(0, 30).map((id) => ({ mediaType: 'tv' as const, id, title: '', genreIds: [] })), ctx, { profile });
+      const inProgress = items.filter((t) => {
+        const total = (t.detail.seasons ?? []).filter((x) => x.seasonNumber > 0).reduce((n, x) => n + x.episodeCount, 0);
+        return (counts.get(t.detail.id)?.count ?? 0) < total;
+      });
+      inProgress.sort((x, y) => ids.indexOf(x.detail.id) - ids.indexOf(y.detail.id));
+      return { id: 'continue', title: 'Continue Watching', subtitle: 'Shows you’ve started', items: inProgress };
+    }));
+  }
 
   // Pool for "Recommended for you": popular + well-rated on your services + recs from your favorites.
   tasks.push(safe(async () => {

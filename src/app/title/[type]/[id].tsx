@@ -6,7 +6,9 @@ import React, { useState } from 'react';
 import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { imageUrl } from '@/lib/api/tmdb';
 import { upsertUserTitle, type UserTitlePatch } from '@/lib/db/repo';
+import { getEpisodesSeen } from '@/lib/db/repo';
 import { enrich, getTitle, loadCtx, rememberFeatures, setSeen, type TitleBundle } from '@/lib/engine';
+import { epLabel, showProgress } from '@/lib/episodes';
 import { isSeen } from '@/lib/seen';
 import { featureLabel, languageName } from '@/lib/recommend/features';
 import { WEIGHT_LABELS, type ScoreWeights } from '@/lib/recommend/score';
@@ -40,6 +42,8 @@ export default function TitleScreen() {
     const enriched = await enrich(list.slice(0, 14), ctx);
     return enriched.sort((a, b) => b.breakdown.score - a.breakdown.score);
   }, [mediaType, id], ['subscriptions']);
+
+  const epsSeen = useAsync(() => (mediaType === 'tv' ? getEpisodesSeen(id) : Promise.resolve(new Set<string>())), [mediaType, id], ['user']);
 
   if (q.loading && !q.data) return <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: 120 }}><Loading /></View>;
   if (q.error) return <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: 100 }}><ErrorBox error={q.error} onRetry={q.reload} /></View>;
@@ -125,6 +129,28 @@ export default function TitleScreen() {
         </Pressable>
         <IconButton icon={u?.notInterested ? 'ban' : 'ban-outline'} label="Not for me" active={!!u?.notInterested} color={C.warn} onPress={() => patch({ notInterested: !u?.notInterested })} />
       </View>
+      {d.mediaType === 'tv' && d.seasons?.length
+        ? (() => {
+            const p = showProgress(d.seasons, epsSeen.data ?? new Set());
+            return (
+              <Pressable
+                onPress={() =>
+                  router.push({ pathname: '/episodes/[id]/[season]', params: { id: String(d.id), season: String(p.next?.season ?? 1) } })
+                }
+                style={({ pressed }) => ({ marginHorizontal: S.pad, marginTop: 10, opacity: pressed ? 0.7 : 1 })}
+              >
+                <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Ionicons name="list-outline" size={22} color={C.accent} />
+                  <View style={{ flex: 1, marginLeft: 10 }}>
+                    <Text style={T.h3}>{p.seen ? (p.next ? `Next up: ${epLabel(p.next.season, p.next.episode)}` : 'All caught up') : 'Track episodes'}</Text>
+                    <Text style={T.small}>{p.seen} of {p.total} episodes seen</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={C.muted} />
+                </Card>
+              </Pressable>
+            );
+          })()
+        : null}
       {u?.notes ? <Text style={[T.small, { paddingHorizontal: S.pad, marginTop: 8 }]}>Your notes: {u.notes}</Text> : null}
       {b.household.length ? (
         <Text style={[T.small, { paddingHorizontal: S.pad, marginTop: 8, color: C.textDim }]}>
@@ -215,12 +241,31 @@ export default function TitleScreen() {
           <View style={{ paddingHorizontal: S.pad }}>
             {d.seasons
               .filter((s) => s.seasonNumber > 0)
-              .map((s) => (
-                <Text key={s.seasonNumber} style={[T.body, { marginBottom: 2 }]}>
-                  {s.name} · {s.episodeCount} episodes{s.airDate ? ` · ${s.airDate.slice(0, 4)}` : ''}
-                </Text>
-              ))}
-            {d.numberOfEpisodes ? <Text style={T.small}>{d.numberOfEpisodes} episodes total</Text> : null}
+              .map((s) => {
+                const seenHere = Array.from({ length: s.episodeCount }, (_, i) => i + 1).filter((e) => epsSeen.data?.has(`${s.seasonNumber}:${e}`)).length;
+                return (
+                  <Pressable
+                    key={s.seasonNumber}
+                    onPress={() => router.push({ pathname: '/episodes/[id]/[season]', params: { id: String(d.id), season: String(s.seasonNumber) } })}
+                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border, opacity: pressed ? 0.6 : 1 })}
+                  >
+                    <Ionicons
+                      name={seenHere && seenHere >= s.episodeCount ? 'checkmark-circle' : seenHere ? 'ellipse-outline' : 'ellipse-outline'}
+                      size={20}
+                      color={seenHere >= s.episodeCount && s.episodeCount > 0 ? C.ok : seenHere ? C.accent : C.muted}
+                    />
+                    <Text style={[T.body, { flex: 1, marginLeft: 10, color: C.text }]}>
+                      {s.name}
+                      <Text style={T.small}>
+                        {'  '}
+                        {seenHere ? `${seenHere}/${s.episodeCount} seen` : `${s.episodeCount} episodes`}
+                        {s.airDate ? ` · ${s.airDate.slice(0, 4)}` : ''}
+                      </Text>
+                    </Text>
+                    <Ionicons name="chevron-forward" size={18} color={C.muted} />
+                  </Pressable>
+                );
+              })}
           </View>
         </>
       ) : null}

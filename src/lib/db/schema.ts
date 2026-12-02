@@ -57,6 +57,13 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (person_id, media_type, tmdb_id)
   );
   `,
+  // v3: TV episode tracking
+  `
+  CREATE TABLE IF NOT EXISTS episodes_seen (
+    tv_id INTEGER NOT NULL, season INTEGER NOT NULL, episode INTEGER NOT NULL, seen_at TEXT NOT NULL,
+    PRIMARY KEY (tv_id, season, episode)
+  );
+  `,
 ];
 
 /** Tables that hold personal data (exported in backups). Caches are excluded. */
@@ -70,4 +77,5 @@ export const USER_TABLES = [
   'title_features',
   'people',
   'person_ratings',
+  'episodes_seen',
 ] as const;

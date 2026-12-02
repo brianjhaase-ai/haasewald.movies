@@ -88,6 +88,7 @@ export default function RootLayout() {
           <Stack.Screen name="settings/weights" options={{ title: 'Recommendation Weights' }} />
           <Stack.Screen name="settings/backup" options={{ title: 'Backup & Restore' }} />
           <Stack.Screen name="settings/about" options={{ title: 'About & Data Sources' }} />
+          <Stack.Screen name="episodes/[id]/[season]" options={{ title: 'Episodes' }} />
           <Stack.Screen name="settings/household" options={{ title: 'Household' }} />
           <Stack.Screen name="settings/import" options={{ title: 'Import Ratings' }} />
           <Stack.Screen name="pick" options={{ title: 'Pick for Tonight' }} />

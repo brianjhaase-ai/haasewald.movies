@@ -422,3 +422,32 @@ export async function setPersonRating(personId: number, mediaType: MediaType, id
   }
   emitChange('user');
 }
+
+// ---------------- TV episodes ----------------
+
+export const episodeKey = (season: number, episode: number) => `${season}:${episode}`;
+
+export async function getEpisodesSeen(tvId: number): Promise<Set<string>> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ season: number; episode: number }>('SELECT season, episode FROM episodes_seen WHERE tv_id = ?', tvId);
+  return new Set(rows.map((r) => episodeKey(r.season, r.episode)));
+}
+
+/** Number of episodes seen per show (for "Continue Watching"). */
+export async function getEpisodeCounts(): Promise<Map<number, { count: number; lastAt: string }>> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ tv_id: number; n: number; last_at: string }>('SELECT tv_id, COUNT(*) AS n, MAX(seen_at) AS last_at FROM episodes_seen GROUP BY tv_id');
+  return new Map(rows.map((r) => [r.tv_id, { count: r.n, lastAt: r.last_at }]));
+}
+
+export async function setEpisodesSeen(tvId: number, eps: { season: number; episode: number }[], seen: boolean): Promise<void> {
+  const db = await getDb();
+  const now = new Date().toISOString();
+  await db.withTransactionAsync(async () => {
+    for (const e of eps) {
+      if (seen) await db.runAsync('INSERT OR REPLACE INTO episodes_seen (tv_id, season, episode, seen_at) VALUES (?,?,?,?)', tvId, e.season, e.episode, now);
+      else await db.runAsync('DELETE FROM episodes_seen WHERE tv_id = ? AND season = ? AND episode = ?', tvId, e.season, e.episode);
+    }
+  });
+  emitChange('user');
+}

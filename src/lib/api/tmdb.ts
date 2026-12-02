@@ -16,6 +16,16 @@ export function imageUrl(path: string | null | undefined, size: 'w92' | 'w185' |
   return path ? `${IMG}/${size}${path}` : undefined;
 }
 
+export interface Episode {
+  season: number;
+  episode: number;
+  name: string;
+  overview: string;
+  airDate: string | null;
+  runtime: number | null;
+  stillPath: string | null;
+}
+
 export interface TmdbGenre {
   id: number;
   name: string;
@@ -172,6 +182,7 @@ export interface TmdbClient {
   searchPerson(q: string): Promise<{ id: number; name: string; knownFor?: string }[]>;
   trending(mediaType: MediaType): Promise<TitleSummary[]>;
   findByImdbId(imdbId: string): Promise<TitleSummary | null>;
+  season(tvId: number, season: number): Promise<Episode[]>;
 }
 
 export function createTmdbClient(getKey: () => Promise<string | null>, cache: KVCache): TmdbClient {
@@ -287,6 +298,19 @@ export function createTmdbClient(getKey: () => Promise<string | null>, cache: KV
           knownFor: p.known_for_department,
         })),
       ),
+    season: (tvId, season) =>
+      cached(`tmdb:season:${tvId}:${season}`, DAY, async () => {
+        const j = await authed(`/tv/${tvId}/season/${season}`);
+        return ((j.episodes ?? []) as Json[]).map((e) => ({
+          season: e.season_number ?? season,
+          episode: e.episode_number,
+          name: e.name ?? `Episode ${e.episode_number}`,
+          overview: e.overview ?? '',
+          airDate: e.air_date || null,
+          runtime: e.runtime ?? null,
+          stillPath: e.still_path ?? null,
+        }));
+      }),
     findByImdbId: (imdbId) =>
       cached(`tmdb:find:${imdbId}`, 30 * DAY, async () => {
         const j = await authed(`/find/${imdbId}`, { external_source: 'imdb_id' });

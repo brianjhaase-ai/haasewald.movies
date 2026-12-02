@@ -1,12 +1,12 @@
-Version 0.1.6
+Version 0.1.7
 
 New
-- Not seen / Seen / Both selector at the top of Home and Search. Pick "Both" to see seen and unseen together.
-- TV shows on Home: "Shows for You" and "Top Rated Shows on Your Services".
-- Pick Something for Tonight (button on Home): your best unseen matches one at a time. Not tonight, Seen it, Save, or Watch this.
-- Import from IMDb or Letterboxd (Settings): bring in your ratings, watched list and watchlist. Existing ratings are never overwritten.
+- Household: add someone you watch with (Settings → Household). Pick their name when rating a movie. Home gets "For: Me / [name] / Both of us"; "Both of us" favors what you both like, avoids what either dislikes, and skips what either has seen. The Assistant uses both tastes for "something my wife and I would enjoy".
+- TV episode tracking: on a show's page, tap a season to check off episodes (or a whole season at once). The page shows "Next up: S2 E3", and Home gets a "Continue Watching" row.
 
-Fixes (from the code review)
-- Browsing now finds movies listed under any version of your services (e.g. "AMC+ Amazon Channel" counts as your AMC+, plain "Amazon Prime Video" as your Prime).
-- "Seen" includes movies you rated or thumbed; typing a title while "Seen" is selected searches your seen list.
-- Restoring a backup from a newer app version is refused instead of risking your data.
+Also in 0.1.6 (if you skipped it)
+- Not seen / Seen / Both selector on Home and Search
+- TV rows on Home
+- Pick Something for Tonight
+- Import from IMDb or Letterboxd
+- Search now finds movies listed under any version of your services
