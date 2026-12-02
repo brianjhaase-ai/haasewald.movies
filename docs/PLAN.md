@@ -266,4 +266,14 @@ Each claim maps to a non-zero term in the score breakdown, which you can expand 
 | 3. Personalization | Done |
 | 4. AI assistant | Built, but **off by owner's choice**. The built-in assistant is active. |
 | 5. Polish and testing | 98 automated tests (logic plus every screen rendered); device testing in progress with the owner |
-| 6. Release | v0.1.0 installed on the owner's phone; v0.1.1 published |
+| 6. Release | v0.1.0 installed on the owner's phone; updates through the in-app prompt |
+
+**Added after the first release** (v0.1.2 to v0.1.7)
+- Seen tracking: "Seen it?" on lists, an eye on posters, the Seen tab, and a Not seen / Seen / Both selector on Home and Search. Redesigned movie page (title on the image, Seen check, description first).
+- Pick Something for Tonight: one-at-a-time picker.
+- Import from IMDb (ratings or watchlist CSV) and Letterboxd (ratings, watched or watchlist CSV). Matching uses TMDB `/find` by IMDb id or title + year. Existing ratings are never overwritten.
+- Household: more people (schema v2 `people`, `person_ratings`). "For: Me / them / Both of us" on Home. The combined taste averages likes, and a strong dislike from either person counts in full.
+- TV episode tracking (schema v3 `episodes_seen`): season checklists, "Next up", and a Continue Watching row.
+- Code-review fixes: search covers all listings of a service (`expandProviderIds`), the seen list honors ratings and thumbs, backups from newer app versions are refused, and a cache-refresh timing bug is fixed.
+
+**Waiting on the owner:** the Streaming Availability key (second source), then "Leaving soon" warnings built on its expiry data.
