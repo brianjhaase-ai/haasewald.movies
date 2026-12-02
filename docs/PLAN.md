@@ -236,3 +236,34 @@ Each claim maps to a non-zero term in the score breakdown, which you can expand 
 - An IMDb-rating filter on large result sets is limited by OMDb's 1,000/day free quota.
 - Provider "links" are provider search pages unless the optional Streaming Availability key is configured.
 - A private GitHub repo means you must be signed in to GitHub on the phone to download Release APKs.
+
+---
+
+## 11. Status and decisions (updated December 2026)
+
+**Decisions made with the owner**
+- **AI is off for now.** The app works fully without it, and the Assistant uses the built-in request parser. Your Claude subscription can't be used by apps; the developer API is billed separately. AI can be added later with an Anthropic key.
+- **Services:**
+
+  | Type | Services |
+  |---|---|
+  | Direct subscriptions (none through Amazon) | Amazon Prime (membership), AMC+ (with Shudder), Paramount+, Peacock, Hulu, Disney+, HBO Max, Starz, Apple TV (formerly Apple TV+), Netflix |
+  | Free | Tubi, Plex, The Roku Channel, Pluto TV, Crackle, Fandango at Home (free section) |
+
+- **Channel listings count for direct subscriptions.** For example, a title listed only as "AMC+ Amazon Channel" counts as included when you pay AMC+ directly, and is always **shown as "AMC+"**. Channels for services you don't pay for stay hidden. This setting is on by default and can be switched off.
+- **Free services you pick count like subscriptions.** Free services you didn't pick stay hidden unless you turn on "Free with ads".
+- **Second availability source:** Streaming Availability API (free tier). It's supported; the owner still needs to add the key (Settings → API Keys).
+- **Updates:** the app checks GitHub Releases each time it's opened. If a newer version exists, it asks in the app with "Later" and "Update now". There are no system notifications. Android still asks you to confirm the install.
+- **Repository is public** (so the app can read Releases without a token). Commit emails use the owner's private GitHub address.
+- **Releases** are published automatically when `version` in `package.json` changes. They're signed with the owner's permanent key, and the build verifies the key fingerprint.
+
+**Phase status**
+
+| Phase | Status |
+|---|---|
+| 1. Foundation | Done |
+| 2. Streaming availability | Done. The second source is waiting on the owner's free key. |
+| 3. Personalization | Done |
+| 4. AI assistant | Built, but **off by owner's choice**. The built-in assistant is active. |
+| 5. Polish and testing | 98 automated tests (logic plus every screen rendered); device testing in progress with the owner |
+| 6. Release | v0.1.0 installed on the owner's phone; v0.1.1 published |
