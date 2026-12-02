@@ -1,0 +1,186 @@
+import type { UserTitle } from '../types';
+import { ASPECT_BY_KEY, featureKind, type FeatureVec } from './features';
+
+export interface FeatureOverride {
+  feature: string;
+  weight?: number | null; // replaces learned weight when set
+  muted?: boolean;
+  note?: string | null;
+}
+
+export interface FeatureStat {
+  feature: string;
+  learned: number; // -1..1-ish
+  effective: number; // after overrides
+  support: number; // number of titles with feedback containing it
+  positive: string[]; // titles that pushed it up
+  negative: string[]; // titles that pushed it down
+  override?: FeatureOverride;
+}
+
+export interface RatedRef {
+  key: string; // `${mediaType}:${id}`
+  title: string;
+  signal: number;
+  features: FeatureVec;
+  rating?: number | null;
+  year?: number | null;
+  runtime?: number | null;
+}
+
+export interface Profile {
+  features: Record<string, FeatureStat>;
+  liked: RatedRef[]; // signal >= 0.5 (rated 8+, favorites, thumbs up)
+  disliked: RatedRef[]; // signal <= -0.4
+  feedbackCount: number;
+  runtimeRange?: [number, number];
+  yearRange?: [number, number];
+}
+
+/** Turn an interaction record into a single signal in [-1, 1]. Returns null if no signal. */
+export function signalFor(u: UserTitle): number | null {
+  let s: number | null = null;
+  if (typeof u.rating === 'number' && u.rating >= 1) s = (u.rating - 5.5) / 4.5;
+  else if (u.thumb === 1) s = 0.7;
+  else if (u.thumb === -1) s = -0.7;
+  if (u.favorite) s = Math.min(1, (s ?? 0.5) + 0.5);
+  if (s === null && u.notInterested) s = -0.4;
+  if (s === null && u.watchlist) s = 0.25;
+  if (s === null && u.skipped) s = -0.1;
+  if (s === null && u.watched) s = 0.1;
+  return s;
+}
+
+function quantile(sorted: number[], q: number): number {
+  const i = (sorted.length - 1) * q;
+  const lo = Math.floor(i);
+  const hi = Math.ceil(i);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+}
+
+/**
+ * Build the preference profile from scratch from your feedback. Deterministic: the same
+ * feedback always gives the same profile, so nothing "drifts" silently.
+ *
+ * Reason-aware attribution: when you tag *why* you felt something, the tagged traits take
+ * most of the credit/blame and the title's genres/people/themes get less.
+ */
+export function buildProfile(
+  entries: { user: UserTitle; features: FeatureVec | null; runtime?: number | null }[],
+  overrides: FeatureOverride[] = [],
+): Profile {
+  const sum: Record<string, number> = {};
+  const count: Record<string, number> = {};
+  const pos: Record<string, string[]> = {};
+  const neg: Record<string, string[]> = {};
+  const explicit = new Set<string>(); // features you tagged yourself: no small-sample damping
+  const liked: RatedRef[] = [];
+  const disliked: RatedRef[] = [];
+  const likedRuntimes: number[] = [];
+  const likedYears: number[] = [];
+  let feedbackCount = 0;
+
+  const bump = (k: string, v: number, title: string) => {
+    if (Math.abs(v) < 1e-6) return;
+    sum[k] = (sum[k] ?? 0) + v;
+    count[k] = (count[k] ?? 0) + 1;
+    (v > 0 ? (pos[k] ??= []) : (neg[k] ??= [])).push(title);
+  };
+
+  for (const { user, features, runtime } of entries) {
+    const signal = signalFor(user);
+    if (signal === null) continue;
+    feedbackCount++;
+    const tags = (user.tags ?? []).filter((t) => ASPECT_BY_KEY[t]);
+    const tagsAgree = tags.some((t) => {
+      const sent = ASPECT_BY_KEY[t].sentiment;
+      return sent === 0 || Math.sign(sent) === Math.sign(signal);
+    });
+    // Metadata attribution factor.
+    let meta = 1;
+    if (tags.length && signal < 0 && tagsAgree) meta = 0.3;
+    else if (tags.length && signal > 0 && tagsAgree) meta = 0.7;
+
+    if (features) {
+      for (const [k, w] of Object.entries(features)) {
+        if (featureKind(k) === 'aspect' && tags.length) continue; // your tags override keyword hints
+        bump(k, signal * meta * w, user.title);
+      }
+    }
+    for (const t of tags) {
+      const def = ASPECT_BY_KEY[t];
+      const v = def.sentiment === 0 ? signal : def.sentiment * Math.max(Math.abs(signal), 0.5);
+      bump(`aspect:${t}`, v, user.title);
+      explicit.add(`aspect:${t}`);
+      // "Loved the acting" nudges the cast; "weak ending" nudges the writers.
+      if (features && def.about && def.sentiment !== 0) {
+        for (const kind of def.about) {
+          for (const [k, w] of Object.entries(features)) {
+            if (featureKind(k) === kind) bump(k, def.sentiment * 0.3 * Math.abs(signal) * w, user.title);
+          }
+        }
+      }
+    }
+
+    const ref: RatedRef = {
+      key: `${user.mediaType}:${user.id}`,
+      title: user.title,
+      signal,
+      features: features ?? {},
+      rating: user.rating ?? null,
+      year: user.year ?? null,
+      runtime: runtime ?? null,
+    };
+    if (signal >= 0.5 && features) {
+      liked.push(ref);
+      if (runtime && user.mediaType === 'movie') likedRuntimes.push(runtime);
+      if (user.year) likedYears.push(user.year);
+    } else if (signal <= -0.4 && features && !(!user.rating && user.notInterested && !user.thumb)) {
+      disliked.push(ref);
+    }
+  }
+
+  const ovMap = Object.fromEntries(overrides.map((o) => [o.feature, o]));
+  const features: Record<string, FeatureStat> = {};
+  const keys = new Set([...Object.keys(sum), ...Object.keys(ovMap)]);
+  for (const k of keys) {
+    const n = count[k] ?? 0;
+    // Damp features seen everywhere; need >= 2 titles for full strength.
+    const learned = n ? (sum[k] / Math.sqrt(n)) * (explicit.has(k) ? 1 : Math.min(1, n / 2)) : 0;
+    const o = ovMap[k];
+    const effective = o?.muted ? 0 : typeof o?.weight === 'number' ? o.weight : learned;
+    features[k] = {
+      feature: k,
+      learned,
+      effective,
+      support: n,
+      positive: Array.from(new Set(pos[k] ?? [])),
+      negative: Array.from(new Set(neg[k] ?? [])),
+      override: o,
+    };
+  }
+
+  liked.sort((a, b) => b.signal - a.signal);
+  disliked.sort((a, b) => a.signal - b.signal);
+  const range = (xs: number[]): [number, number] | undefined => {
+    if (xs.length < 3) return undefined;
+    const s = [...xs].sort((a, b) => a - b);
+    return [quantile(s, 0.2), quantile(s, 0.8)];
+  };
+  return {
+    features,
+    liked,
+    disliked,
+    feedbackCount,
+    runtimeRange: range(likedRuntimes),
+    yearRange: range(likedYears),
+  };
+}
+
+/** Top features by effective weight, for display and for AI context. */
+export function topFeatures(p: Profile, n = 10, sign: 1 | -1 = 1): FeatureStat[] {
+  return Object.values(p.features)
+    .filter((f) => Math.sign(f.effective) === sign && Math.abs(f.effective) > 0.05)
+    .sort((a, b) => sign * (b.effective - a.effective))
+    .slice(0, n);
+}
