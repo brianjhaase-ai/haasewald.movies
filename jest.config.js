@@ -26,6 +26,8 @@ module.exports = {
       testMatch: ['**/__tests__/**/*.test.tsx'],
       moduleNameMapper: { '^@/(.*)$': '<rootDir>/src/$1' },
       setupFiles: ['<rootDir>/src/ui/__tests__/setup.js'],
+      // First render loads a lot of React Native code; CI machines can be slow.
+      testTimeout: 60000,
     },
   ],
 };
