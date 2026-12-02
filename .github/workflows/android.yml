@@ -87,7 +87,13 @@ jobs:
           APP_VERSION: ${{ steps.version.outputs.version }}
           VERSION_CODE: ${{ steps.version.outputs.code }}
         # arm64-v8a covers every Android phone sold in the last several years and keeps the APK small.
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+        # Retry once: dependency downloads from public repositories occasionally fail briefly.
+        run: |
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon || {
+            echo "::warning::Build failed, retrying once in 60s (often a temporary download problem)"
+            sleep 60
+            ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --refresh-dependencies
+          }
 
       - name: Sign APK
         env:
