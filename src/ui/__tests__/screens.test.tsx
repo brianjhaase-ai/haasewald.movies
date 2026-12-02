@@ -322,8 +322,8 @@ describe('key flows', () => {
     (global as any).__params = { type: 'movie', id: '1' };
     const Title = require('@/app/title/[type]/[id]').default;
     await render(<Title />);
-    await waitFor(() => expect(screen.getByText('SEEN IT?')).toBeTruthy());
-    await fireEvent.press(screen.getByText('SEEN IT?'));
+    await waitFor(() => expect(screen.getByText('Seen it?')).toBeTruthy());
+    await fireEvent.press(screen.getByText('Seen it?'));
     await waitFor(() => expect((global as any).__repo.users.find((u: any) => u.id === 1)?.watched).toBe(true));
     // Order of sections: About (description) before Where to watch and Ratings.
     // Collect visible text in screen order.

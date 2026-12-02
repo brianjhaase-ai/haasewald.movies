@@ -190,8 +190,8 @@ export function SeenButton({ t }: { t: ScoredTitle }) {
   };
   return (
     <Pressable onPress={toggle} disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel={seen ? 'Seen. Tap to mark not seen' : 'Mark as seen'} style={({ pressed }) => [styles.seenButton, seen && styles.seenButtonOn, pressed && { opacity: 0.6 }]}>
-      <Ionicons name={seen ? 'checkmark' : 'eye-outline'} size={15} color={seen ? '#09090D' : C.textDim} />
-      <Text style={[styles.seenButtonText, seen && { color: '#09090D' }]}>{seen ? 'Seen' : 'Seen it?'}</Text>
+      <Ionicons name={seen ? 'checkmark-circle' : 'eye-outline'} size={14} color={seen ? C.ok : C.muted} />
+      <Text style={[styles.seenButtonText, seen && { color: C.ok }]}>{seen ? 'Seen' : 'Seen it?'}</Text>
     </Pressable>
   );
 }
@@ -414,9 +414,9 @@ const styles = StyleSheet.create({
   posterFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   seenMark: { position: 'absolute', top: 6, left: 6, flexDirection: 'row', alignItems: 'center', backgroundColor: C.ok, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 3, gap: 2 },
   seenMarkText: { color: '#09090D', fontSize: 11.5, fontWeight: '800' },
-  seenButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 32, minWidth: 76, borderWidth: 1, borderColor: C.border, borderRadius: 999, paddingHorizontal: 9, backgroundColor: C.card },
-  seenButtonOn: { borderColor: C.ok, backgroundColor: C.ok },
-  seenButtonText: { color: C.textDim, fontSize: 12, fontWeight: '800', marginLeft: 3 },
+  seenButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 30, minWidth: 74, borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF26', borderRadius: 999, paddingHorizontal: 8, backgroundColor: 'transparent' },
+  seenButtonOn: { borderColor: `${C.ok}66`, backgroundColor: 'transparent' },
+  seenButtonText: { color: C.muted, fontSize: 12, fontWeight: '600', marginLeft: 3 },
   poster: { borderRadius: 8, backgroundColor: C.card, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF1A' },
   pill: { flexDirection: 'row', alignItems: 'center', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
   providerBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%' },

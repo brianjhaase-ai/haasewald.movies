@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { imageUrl } from '@/lib/api/tmdb';
 import { upsertUserTitle, type UserTitlePatch } from '@/lib/db/repo';
@@ -319,21 +319,24 @@ function SeenToggle({ seen, rating, onChange }: { seen: boolean; rating: number 
       onPress={press}
       disabled={busy}
       hitSlop={10}
+      accessibilityRole="button"
       accessibilityLabel={seen ? 'Seen. Tap to mark not seen' : 'Not seen. Tap to mark seen'}
       style={({ pressed }) => ({
+        // Subtle: a small translucent pill that sits on the image without competing with the title.
+        flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'center',
-        width: 64,
-        height: 64,
-        borderRadius: 32,
-        backgroundColor: seen ? C.ok : '#00000099',
-        borderWidth: 2,
-        borderColor: seen ? C.ok : '#FFFFFFCC',
-        opacity: pressed || busy ? 0.7 : 1,
+        gap: 5,
+        minHeight: 34,
+        paddingHorizontal: 11,
+        borderRadius: 999,
+        backgroundColor: '#00000073',
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: seen ? `${C.ok}AA` : '#FFFFFF59',
+        opacity: pressed || busy ? 0.6 : 1,
       })}
     >
-      <Ionicons name={seen ? 'checkmark' : 'eye-outline'} size={28} color={seen ? '#09090D' : '#fff'} />
-      <Text style={{ color: seen ? '#09090D' : '#fff', fontSize: 10, fontWeight: '800', marginTop: -2 }}>{seen ? 'SEEN' : 'SEEN IT?'}</Text>
+      <Ionicons name={seen ? 'checkmark-circle' : 'eye-outline'} size={16} color={seen ? C.ok : '#FFFFFFD9'} />
+      <Text style={{ color: seen ? C.ok : '#FFFFFFD9', fontSize: 12, fontWeight: '600' }}>{seen ? 'Seen' : 'Seen it?'}</Text>
     </Pressable>
   );
 }
