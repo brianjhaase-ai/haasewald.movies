@@ -45,8 +45,8 @@ export default function Home() {
             <Image source={{ uri: imageUrl(hero.detail.backdropPath ?? hero.detail.posterPath, 'w1280') }} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" transition={250} />
             <LinearGradient colors={['#09090D00', '#09090D66', '#09090DEE', C.bg]} locations={[0, 0.45, 0.82, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
             <View style={{ position: 'absolute', top: insets.top + 12, left: S.pad, right: S.pad, flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={{ color: C.accent, fontWeight: '900', fontSize: 15, letterSpacing: 3 }}>HAASEWALD</Text>
-              <Text style={{ color: C.text, fontWeight: '300', fontSize: 15, letterSpacing: 3, marginLeft: 6 }}>MOVIES</Text>
+              <Text style={{ color: C.accent, fontWeight: '900', fontSize: 15, letterSpacing: 3 }}>DOUBLE</Text>
+              <Text style={{ color: C.text, fontWeight: '300', fontSize: 15, letterSpacing: 3, marginLeft: 6 }}>FEATURE</Text>
             </View>
             <View style={{ position: 'absolute', bottom: 18, left: S.pad, right: S.pad }}>
               <Text style={T.label}>Top pick for you</Text>
@@ -71,7 +71,7 @@ export default function Home() {
       ) : (
         <View style={{ paddingTop: insets.top + 16, paddingHorizontal: S.pad, paddingBottom: 8 }}>
           <Text style={{ color: C.accent, fontWeight: '900', fontSize: 15, letterSpacing: 3 }}>
-            HAASEWALD <Text style={{ color: C.text, fontWeight: '300' }}>MOVIES</Text>
+            DOUBLE <Text style={{ color: C.text, fontWeight: '300' }}>FEATURE</Text>
           </Text>
         </View>
       )}

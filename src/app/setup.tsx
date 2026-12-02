@@ -22,7 +22,7 @@ export default function Setup() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: S.pad, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
       <Text style={{ color: C.accent, fontWeight: '900', fontSize: 16, letterSpacing: 3 }}>
-        HAASEWALD <Text style={{ color: C.text, fontWeight: '300' }}>MOVIES</Text>
+        DOUBLE <Text style={{ color: C.text, fontWeight: '300' }}>FEATURE</Text>
       </Text>
       {step === 1 ? (
         <>

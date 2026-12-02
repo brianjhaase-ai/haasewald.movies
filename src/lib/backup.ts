@@ -5,7 +5,7 @@ import { USER_TABLES } from './db/schema';
  * Pure functions here; file I/O lives in backupIo.ts so this can be unit tested.
  */
 export interface BackupFile {
-  app: 'haasewald-movies';
+  app: 'haasewald-movies'; // internal id, unchanged so older backups keep working
   format: 1;
   exportedAt: string;
   schemaVersion: number;
@@ -29,7 +29,7 @@ export async function exportData(db: SqlLike, schemaVersion: number): Promise<Ba
 export function validateBackup(json: unknown): BackupFile {
   const b = json as BackupFile;
   if (!b || b.app !== 'haasewald-movies' || typeof b.tables !== 'object') {
-    throw new Error('This file is not a Haasewald Movies backup.');
+    throw new Error('This file is not a Double Feature backup.');
   }
   if (b.format !== 1) throw new Error(`Unsupported backup format ${b.format}.`);
   return b;

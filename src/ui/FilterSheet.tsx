@@ -111,7 +111,7 @@ export function FilterSheet({
           <SectionTitle style={{ marginTop: 0 }}>Type</SectionTitle>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {(['movie', 'tv', 'both'] as const).map((m) => (
-              <Chip key={m} label={m === 'movie' ? 'Movies' : m === 'tv' ? 'TV' : 'Both'} selected={c.mediaType === m} onPress={() => set({ mediaType: m, genreIds: [], excludeGenreIds: [] })} />
+              <Chip key={m} label={m === 'movie' ? 'Movies' : m === 'tv' ? 'TV' : 'All'} selected={c.mediaType === m} onPress={() => set({ mediaType: m, genreIds: [], excludeGenreIds: [] })} />
             ))}
           </View>
 

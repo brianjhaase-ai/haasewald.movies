@@ -108,7 +108,7 @@ jobs:
           mkdir -p dist
           if [ "$HAS_SIGNING" = "true" ]; then
             echo "$KEYSTORE_B64" | base64 -d > release.jks
-            OUT="dist/haasewald-movies-${{ steps.version.outputs.version }}.apk"
+            OUT="dist/double-feature-${{ steps.version.outputs.version }}.apk"
             "$BT/apksigner" sign --ks release.jks --ks-pass env:KS_PASS --key-pass env:KEY_PASS --ks-key-alias "$KEY_ALIAS" --out "$OUT" "$IN"
             rm -f release.jks
             # Make sure the secrets produced YOUR key (same key = updates install in place).
@@ -121,7 +121,7 @@ jobs:
           else
             echo "::warning::No signing secrets: this is a TEST build signed with a throwaway key. Later releases cannot update it in place."
             keytool -genkeypair -keystore throwaway.jks -storepass throwaway -keypass throwaway -alias throwaway -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Test Build" >/dev/null
-            OUT="dist/haasewald-movies-${{ steps.version.outputs.version }}-TEST.apk"
+            OUT="dist/double-feature-${{ steps.version.outputs.version }}-TEST.apk"
             "$BT/apksigner" sign --ks throwaway.jks --ks-pass pass:throwaway --key-pass pass:throwaway --ks-key-alias throwaway --out "$OUT" "$IN"
           fi
           "$BT/apksigner" verify --print-certs "$OUT" | head -5
@@ -139,6 +139,6 @@ jobs:
         with:
           tag_name: v${{ steps.version.outputs.version }}
           target_commitish: ${{ github.sha }}
-          name: Haasewald Movies ${{ steps.version.outputs.version }}
+          name: Double Feature ${{ steps.version.outputs.version }}
           body_path: RELEASE_NOTES.md
           files: dist/*.apk

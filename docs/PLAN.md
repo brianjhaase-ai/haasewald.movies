@@ -1,4 +1,6 @@
-# Haasewald Movies: Architecture & Development Plan
+# Double Feature: Architecture & Development Plan
+
+(Formerly "Haasewald Movies". The Android package id `com.haasewald.movies` and the repository name are unchanged on purpose, so updates keep installing over the existing app.)
 
 A personal Android app for discovering movies and TV. It knows which streaming services you pay for, learns your taste from your feedback, and is honest when it doesn't know something.
 

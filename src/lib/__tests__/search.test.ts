@@ -194,6 +194,6 @@ describe('backup round trip', () => {
     expect(() => checkBackupVersion(b, 5)).not.toThrow();
   });
   test('rejects foreign files', () => {
-    expect(() => validateBackup({ foo: 1 })).toThrow(/not a Haasewald/);
+    expect(() => validateBackup({ foo: 1 })).toThrow(/not a Double Feature/);
   });
 });

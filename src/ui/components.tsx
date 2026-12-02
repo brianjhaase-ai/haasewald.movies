@@ -404,12 +404,12 @@ const styles = StyleSheet.create({
 
 export type SeenMode = 'unwatched' | 'watched' | 'any';
 
-/** Three-way "Not seen | Seen | Both" selector (one connected control, not a toggle). */
+/** Three-way "Not seen | Seen | All" selector (one connected control, not a toggle). */
 export function SeenSegment({ value, onChange, style }: { value: SeenMode; onChange: (v: SeenMode) => void; style?: StyleProp<ViewStyle> }) {
   const opts: [SeenMode, string, IconName][] = [
     ['unwatched', 'Not seen', 'eye-off-outline'],
     ['watched', 'Seen', 'eye-outline'],
-    ['any', 'Both', 'albums-outline'],
+    ['any', 'All', 'albums-outline'],
   ];
   return (
     <View style={[segStyles.segment, style]} accessibilityRole="radiogroup">

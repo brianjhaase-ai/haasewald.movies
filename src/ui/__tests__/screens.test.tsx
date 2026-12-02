@@ -312,7 +312,7 @@ describe('key flows', () => {
     await fireEvent.press(screen.getByText('Seen'));
     await waitFor(() => expect(screen.getByText('Sicario')).toBeTruthy());
     expect(screen.queryByText('Wind River')).toBeNull();
-    await fireEvent.press(screen.getByText('Both'));
+    await fireEvent.press(screen.getByText('All'));
     await waitFor(() => expect(screen.getByText('Wind River')).toBeTruthy());
     expect(screen.getByText('Sicario')).toBeTruthy();
   });
@@ -356,7 +356,7 @@ describe('key flows', () => {
     await render(<Home />);
     await waitFor(() => expect(screen.getByText('Shows for You')).toBeTruthy());
     expect(screen.getByText('Not seen')).toBeTruthy();
-    expect(screen.getByText('Both')).toBeTruthy();
+    expect(screen.getByText('All')).toBeTruthy();
     await fireEvent.press(screen.getByText('Seen'));
     await waitFor(() => expect(screen.getAllByText('Sicario').length).toBeGreaterThan(0));
   });

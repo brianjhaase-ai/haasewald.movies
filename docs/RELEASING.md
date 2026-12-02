@@ -7,7 +7,7 @@
 | Trigger | What happens |
 |---|---|
 | Any push | Typecheck, unit tests, build the APK, attach it to the workflow run (**Actions → run → Artifacts**). |
-| Tag `vX.Y.Z` | Same as above, then a **GitHub Release** is created with `haasewald-movies-X.Y.Z.apk` attached. |
+| Tag `vX.Y.Z` | Same as above, then a **GitHub Release** is created with `double-feature-X.Y.Z.apk` attached. |
 | Manual | **Actions → Android APK → Run workflow** |
 
 The version name comes from the tag. The Android `versionCode` is `X*10000 + Y*100 + Z`, so `v1.2.3` becomes `10203`. Always tag a higher version than the last one.
@@ -32,14 +32,14 @@ Releases are driven by the `version` field in `package.json`:
 
 1. Change `version` (for example `0.1.0` to `0.2.0`) and describe the changes in `RELEASE_NOTES.md`.
 2. Commit and push.
-3. The build sees there's no release for that version yet. It signs the APK with your permanent key, checks the key fingerprint, and publishes **Haasewald Movies 0.2.0** under Releases. This takes about 15–25 minutes.
+3. The build sees there's no release for that version yet. It signs the APK with your permanent key, checks the key fingerprint, and publishes **Double Feature 0.2.0** under Releases. This takes about 15–25 minutes.
 
 Pushes that don't change the version only run the checks and attach a test APK to the run. Pushing a `vX.Y.Z` tag also still works.
 
 ## Installing on your phone
 
 1. On the phone, open the repository's **Releases** page.
-2. Download `haasewald-movies-X.Y.Z.apk`.
+2. Download `double-feature-X.Y.Z.apk`.
 3. Open it. Android asks you to allow installs from that source (Chrome or Files). Allow it, then tap **Install**.
 4. On first launch, enter your TMDB key and pick your streaming services.
 

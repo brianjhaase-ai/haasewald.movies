@@ -10,7 +10,7 @@ import { emitChange } from './events';
 export async function exportBackupAndShare(): Promise<string> {
   const db = await getDb();
   const data = await exportData(db as never, MIGRATIONS.length);
-  const name = `haasewald-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const name = `double-feature-backup-${new Date().toISOString().slice(0, 10)}.json`;
   const file = new File(Paths.cache, name);
   if (file.exists) file.delete();
   file.create();
