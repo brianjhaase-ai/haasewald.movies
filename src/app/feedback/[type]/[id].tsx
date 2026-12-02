@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { getUserTitle, upsertUserTitle , getSettings } from '@/lib/db/repo';
+import { getPeople, getPersonRatings, getSettings, getUserTitle, setPersonRating, upsertUserTitle, type Person } from '@/lib/db/repo';
 import { rememberFeatures } from '@/lib/engine';
 import { ASPECTS, ASPECT_BY_KEY, suggestTags } from '@/lib/recommend/features';
 import { tmdb } from '@/lib/services';
@@ -22,15 +22,30 @@ export default function Feedback() {
   const [notes, setNotes] = useState('');
   const [feedback, setFeedback] = useState('');
   const [saving, setSaving] = useState(false);
+  // Household: whose opinion is being entered ('me' or another person's id).
+  const [people, setPeople] = useState<Person[]>([]);
+  const [whose, setWhose] = useState<'me' | number>('me');
+  const [mine, setMine] = useState<{ rating: number | null; thumb: -1 | 0 | 1 }>({ rating: null, thumb: 0 });
+  const [theirs, setTheirs] = useState<Record<number, { rating: number | null; thumb: -1 | 0 | 1 }>>({});
 
   useEffect(() => {
     (async () => {
       const s = await getSettings();
-      const [{ detail: d }, u] = await Promise.all([tmdb.detail(mediaType, id, s.availability.region), getUserTitle(mediaType, id)]);
+      const [{ detail: d }, u, ppl, pr] = await Promise.all([
+        tmdb.detail(mediaType, id, s.availability.region),
+        getUserTitle(mediaType, id),
+        getPeople(),
+        getPersonRatings(),
+      ]);
       setDetail(d);
+      setPeople(ppl);
+      setTheirs(
+        Object.fromEntries(pr.filter((r) => r.mediaType === mediaType && r.id === id).map((r) => [r.personId, { rating: r.rating, thumb: r.thumb }])),
+      );
       if (u) {
         setRating(u.rating ?? null);
         setThumb(u.thumb ?? 0);
+        setMine({ rating: u.rating ?? null, thumb: u.thumb ?? 0 });
         setFavorite(!!u.favorite);
         setWatched(u.watched ?? true);
         setTags(u.tags ?? []);
@@ -43,10 +58,28 @@ export default function Feedback() {
   if (!detail) return <View style={{ flex: 1, backgroundColor: C.bg }}><Loading /></View>;
 
   const toggleTag = (k: string) => setTags((t) => (t.includes(k) ? t.filter((x) => x !== k) : [...t, k]));
+  const switchTo = (w: 'me' | number) => {
+    // Keep each person's entry while switching back and forth.
+    const cur = { rating, thumb };
+    const newMine = whose === 'me' ? cur : mine;
+    const newTheirs = whose === 'me' ? theirs : { ...theirs, [whose]: cur };
+    setMine(newMine);
+    setTheirs(newTheirs);
+    const next = w === 'me' ? newMine : (newTheirs[w] ?? { rating: null, thumb: 0 });
+    setRating(next.rating);
+    setThumb(next.thumb);
+    setWhose(w);
+  };
+  const personName = whose === 'me' ? null : (people.find((p) => p.id === whose)?.name ?? 'Them');
   const save = async () => {
     setSaving(true);
     try {
       await rememberFeatures(detail);
+      if (whose !== 'me') {
+        await setPersonRating(whose, mediaType, id, detail.title, rating, rating ? (rating >= 7 ? 1 : rating <= 4 ? -1 : 0) : thumb);
+        router.back();
+        return;
+      }
       await upsertUserTitle(mediaType, id, {
         title: detail.title,
         posterPath: detail.posterPath,
@@ -75,7 +108,18 @@ export default function Feedback() {
       <Text style={T.h1}>{detail.title}</Text>
       <Text style={T.small}>{detail.year}</Text>
 
-      <SectionTitle>Your rating</SectionTitle>
+      {people.length > 0 && (
+        <>
+          <SectionTitle>Whose rating?</SectionTitle>
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <Chip label="Me" selected={whose === 'me'} onPress={() => switchTo('me')} />
+            {people.map((p) => (
+              <Chip key={p.id} label={p.name} selected={whose === p.id} onPress={() => switchTo(p.id)} />
+            ))}
+          </View>
+        </>
+      )}
+      <SectionTitle>{personName ? `${personName}’s rating` : 'Your rating'}</SectionTitle>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
           <Pressable
@@ -103,6 +147,8 @@ export default function Feedback() {
         </View>
       )}
 
+      {whose === 'me' && (
+        <>
       <View style={{ marginTop: 8 }}>
         <ToggleRow label="Watched" value={watched} onChange={setWatched} />
         <ToggleRow label="Favorite" value={favorite} onChange={setFavorite} />
@@ -142,6 +188,8 @@ export default function Feedback() {
       <SectionTitle>Private notes</SectionTitle>
       <Input value={notes} onChangeText={setNotes} placeholder="Anything you want to remember" multiline style={{ minHeight: 60, textAlignVertical: 'top' }} />
 
+        </>
+      )}
       <Button label="Save" icon="checkmark" onPress={save} loading={saving} style={{ marginTop: 20 }} />
     </ScrollView>
   );

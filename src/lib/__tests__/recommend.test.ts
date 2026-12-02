@@ -181,3 +181,16 @@ describe('feedback text -> suggested tags', () => {
     expect(suggestTags('')).toEqual([]);
   });
 });
+
+import { combineProfiles } from '../recommend/profile';
+describe('household: combined taste', () => {
+  test('averages likes, but a strong dislike by either person wins', () => {
+    const me = buildProfile([entry(windRiver, { rating: 9 }), entry(sicario, { rating: 9 }), entry(romCom, { rating: 1 })]);
+    const her = buildProfile([entry(romCom, { rating: 9 }), entry(sicario, { rating: 2 }), entry(hellOrHigh, { rating: 2 })]);
+    const both = combineProfiles(me, her);
+    expect(both.features['genre:Crime'].effective).toBeLessThan(me.features['genre:Crime'].effective);
+    // She strongly dislikes Westerns; I have no opinion -> stays negative.
+    expect(both.features['genre:Western'].effective).toBeLessThan(-0.3);
+    expect(both.liked.map((l) => l.title).sort()).toEqual(['Rom Com', 'Sicario', 'Wind River'].sort());
+  });
+});

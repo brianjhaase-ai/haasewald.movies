@@ -184,3 +184,38 @@ export function topFeatures(p: Profile, n = 10, sign: 1 | -1 = 1): FeatureStat[]
     .sort((a, b) => sign * (b.effective - a.effective))
     .slice(0, n);
 }
+
+/**
+ * Blend two people's profiles for "something we'd both enjoy": each trait's weight is the
+ * average of the two (a strong dislike by either pulls it down), and both people's liked and
+ * disliked titles count for similarity.
+ */
+export function combineProfiles(a: Profile, b: Profile): Profile {
+  const features: Record<string, FeatureStat> = {};
+  const keys = new Set([...Object.keys(a.features), ...Object.keys(b.features)]);
+  for (const k of keys) {
+    const fa = a.features[k];
+    const fb = b.features[k];
+    const ea = fa?.effective ?? 0;
+    const eb = fb?.effective ?? 0;
+    // Averaging, but a dislike from either person counts in full (don't recommend what one of you hates).
+    const effective = Math.min(ea, eb) < -0.3 ? Math.min(ea, eb) : (ea + eb) / 2;
+    features[k] = {
+      feature: k,
+      learned: ((fa?.learned ?? 0) + (fb?.learned ?? 0)) / 2,
+      effective,
+      support: (fa?.support ?? 0) + (fb?.support ?? 0),
+      positive: [...(fa?.positive ?? []), ...(fb?.positive ?? [])],
+      negative: [...(fa?.negative ?? []), ...(fb?.negative ?? [])],
+    };
+  }
+  const uniq = (xs: RatedRef[]) => [...new Map(xs.map((x) => [x.key, x])).values()];
+  return {
+    features,
+    liked: uniq([...a.liked, ...b.liked]).sort((x, y) => y.signal - x.signal),
+    disliked: uniq([...a.disliked, ...b.disliked]),
+    feedbackCount: a.feedbackCount + b.feedbackCount,
+    runtimeRange: a.runtimeRange ?? b.runtimeRange,
+    yearRange: a.yearRange ?? b.yearRange,
+  };
+}

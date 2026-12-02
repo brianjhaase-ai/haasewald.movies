@@ -352,3 +352,73 @@ export async function clearAssistantMessages(): Promise<void> {
   const db = await getDb();
   await db.runAsync('DELETE FROM assistant_messages');
 }
+
+// ---------------- Household ----------------
+
+export interface Person {
+  id: number;
+  name: string;
+}
+
+export interface PersonRating {
+  personId: number;
+  mediaType: MediaType;
+  id: number;
+  title: string;
+  rating: number | null;
+  thumb: -1 | 0 | 1;
+}
+
+export async function getPeople(): Promise<Person[]> {
+  const db = await getDb();
+  return db.getAllAsync<Person>('SELECT id, name FROM people ORDER BY id');
+}
+
+export async function addPerson(name: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('INSERT INTO people (name, created_at) VALUES (?, ?)', name.trim(), new Date().toISOString());
+  emitChange('profile');
+}
+
+export async function renamePerson(id: number, name: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE people SET name = ? WHERE id = ?', name.trim(), id);
+  emitChange('profile');
+}
+
+export async function removePerson(id: number): Promise<void> {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM person_ratings WHERE person_id = ?', id);
+    await db.runAsync('DELETE FROM people WHERE id = ?', id);
+  });
+  emitChange('profile');
+}
+
+export async function getPersonRatings(): Promise<PersonRating[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ person_id: number; media_type: MediaType; tmdb_id: number; title: string; rating: number | null; thumb: number }>(
+    'SELECT person_id, media_type, tmdb_id, title, rating, thumb FROM person_ratings',
+  );
+  return rows.map((r) => ({ personId: r.person_id, mediaType: r.media_type, id: r.tmdb_id, title: r.title, rating: r.rating, thumb: (r.thumb as -1 | 0 | 1) ?? 0 }));
+}
+
+/** Save (or clear, when both are empty) another household member's opinion of a title. */
+export async function setPersonRating(personId: number, mediaType: MediaType, id: number, title: string, rating: number | null, thumb: -1 | 0 | 1): Promise<void> {
+  const db = await getDb();
+  if (rating == null && thumb === 0) {
+    await db.runAsync('DELETE FROM person_ratings WHERE person_id = ? AND media_type = ? AND tmdb_id = ?', personId, mediaType, id);
+  } else {
+    await db.runAsync(
+      'INSERT OR REPLACE INTO person_ratings (person_id, media_type, tmdb_id, title, rating, thumb, updated_at) VALUES (?,?,?,?,?,?,?)',
+      personId,
+      mediaType,
+      id,
+      title,
+      rating,
+      thumb,
+      new Date().toISOString(),
+    );
+  }
+  emitChange('user');
+}

@@ -126,6 +126,13 @@ export default function TitleScreen() {
         <IconButton icon={u?.notInterested ? 'ban' : 'ban-outline'} label="Not for me" active={!!u?.notInterested} color={C.warn} onPress={() => patch({ notInterested: !u?.notInterested })} />
       </View>
       {u?.notes ? <Text style={[T.small, { paddingHorizontal: S.pad, marginTop: 8 }]}>Your notes: {u.notes}</Text> : null}
+      {b.household.length ? (
+        <Text style={[T.small, { paddingHorizontal: S.pad, marginTop: 8, color: C.textDim }]}>
+          {b.household
+            .map((h) => `${h.name}: ${h.rating ? `${h.rating}/10` : h.thumb === 1 ? 'liked it' : h.thumb === -1 ? 'didn’t like it' : ''}`)
+            .join(' · ')}
+        </Text>
+      ) : null}
 
       {/* Overview */}
       <SectionTitle style={{ paddingHorizontal: S.pad }}>About</SectionTitle>

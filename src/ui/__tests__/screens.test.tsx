@@ -73,6 +73,18 @@ jest.mock('@/lib/db/repo', () => {
     getAssistantMessages: async () => [],
     addAssistantMessage: async () => {},
     clearAssistantMessages: async () => {},
+    getPeople: async () => S().people,
+    addPerson: async (name: string) => {
+      S().people = [...S().people, { id: S().people.length + 1, name }];
+      emitChange('profile');
+    },
+    renamePerson: async () => {},
+    removePerson: async () => {},
+    getPersonRatings: async () => S().personRatings,
+    setPersonRating: async (personId: number, mediaType: string, id: number, title: string, rating: number | null, thumb: number) => {
+      S().personRatings = [...S().personRatings.filter((r: any) => !(r.personId === personId && r.id === id)), { personId, mediaType, id, title, rating, thumb }];
+      emitChange('user');
+    },
   };
 });
 
@@ -167,6 +179,8 @@ function resetRepo(kind: 'full' | 'empty') {
           ]
         : [],
     features: new Map(),
+    people: [],
+    personRatings: [],
   };
   // Drop the app's in-memory caches so each test starts from this data.
   jest.requireActual('@/lib/events').emitChange('restore');
@@ -197,6 +211,7 @@ const SCREENS: [string, () => React.ComponentType, Record<string, string>][] = [
   ['QuickRate', () => require('@/app/quickrate').default, {}],
   ['Pick', () => require('@/app/pick').default, {}],
   ['Import', () => require('@/app/settings/import').default, {}],
+  ['Household', () => require('@/app/settings/household').default, {}],
 ];
 
 jest.setTimeout(20000);
@@ -359,6 +374,33 @@ describe('key flows', () => {
     // Import again: nothing overwritten.
     const again = await runImport(parsed, () => {});
     expect(again.alreadyHad).toBe(1);
+  });
+
+  test('Household: rate as the other person, then Home offers For: Me / name / Both of us', async () => {
+    (global as any).__repo.people = [{ id: 1, name: 'Jen' }];
+    jest.requireActual('@/lib/events').emitChange('restore');
+    (global as any).__params = { type: 'movie', id: '1' };
+    const Feedback = require('@/app/feedback/[type]/[id]').default;
+    await render(<Feedback />);
+    await fireEvent.press(await screen.findByText('Jen'));
+    expect(screen.getByText('Jen’s rating')).toBeTruthy();
+    expect(screen.queryByText('Favorite')).toBeNull(); // personal-only fields hidden
+    await fireEvent.press(screen.getByText('9'));
+    await fireEvent.press(screen.getByText('Save'));
+    await waitFor(() => expect((global as any).__repo.personRatings).toEqual([expect.objectContaining({ personId: 1, id: 1, rating: 9 })]));
+    // My own rating was not touched.
+    expect((global as any).__repo.users.find((u: any) => u.id === 1)).toBeUndefined();
+
+    const Home = require('@/app/(tabs)/index').default;
+    await render(<Home />);
+    await fireEvent.press(await screen.findByText('Both of us'));
+    await waitFor(() => expect(screen.getByText('Recommended for Both of You')).toBeTruthy());
+    // Jen has seen the movie Wind River, so it's left out of "both of us" picks.
+    const { buildHome } = require('@/lib/engine');
+    const both = await buildHome('unwatched', 'both');
+    expect(both.rows.flatMap((r: any) => r.items.map((t: any) => t.key))).not.toContain('movie:1');
+    const mine = await buildHome('unwatched', 'me');
+    expect(mine.rows.flatMap((r: any) => r.items.map((t: any) => t.key))).toContain('movie:1');
   });
 });
 

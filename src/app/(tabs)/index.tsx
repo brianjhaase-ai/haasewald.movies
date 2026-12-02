@@ -6,8 +6,9 @@ import React, { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { imageUrl } from '@/lib/api/tmdb';
-import { buildHome, loadCtx } from '@/lib/engine';
-import { AvailabilityPill, Button, Card, Empty, ErrorBox, Loading, Notes, ScoreBadge, SeenSegment, TitleRow, openTitle, type SeenMode } from '@/ui/components';
+import { getPeople } from '@/lib/db/repo';
+import { buildHome, loadCtx, type ForWhom } from '@/lib/engine';
+import { AvailabilityPill, Button, Card, Chip, Empty, ErrorBox, Loading, Notes, ScoreBadge, SeenSegment, TitleRow, openTitle, type SeenMode } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
 
@@ -16,10 +17,12 @@ export default function Home() {
   const { width } = useWindowDimensions();
   const [refreshing, setRefreshing] = useState(false);
   const [seen, setSeen] = useState<SeenMode>('unwatched');
+  const [who, setWho] = useState<ForWhom>('me');
+  const people = useAsync(getPeople, [], ['profile', 'restore']);
   const home = useAsync(async () => {
-    const [h, ctx] = await Promise.all([buildHome(seen), loadCtx()]);
+    const [h, ctx] = await Promise.all([buildHome(seen, who), loadCtx()]);
     return { ...h, ctx };
-  }, [seen], ['settings', 'subscriptions', 'user', 'profile', 'restore', 'keys']);
+  }, [seen, who], ['settings', 'subscriptions', 'user', 'profile', 'restore', 'keys']);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -103,6 +106,16 @@ export default function Home() {
           <Ionicons name="chevron-forward" size={20} color={C.muted} />
         </Card>
       </Pressable>
+      {people.data?.length ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: S.pad, marginBottom: 10, flexWrap: 'wrap' }}>
+          <Text style={[T.label, { marginRight: 4 }]}>For</Text>
+          <Chip label="Me" selected={who === 'me'} onPress={() => setWho('me')} />
+          {people.data.map((p) => (
+            <Chip key={p.id} label={p.name} selected={who === p.id} onPress={() => setWho(p.id)} />
+          ))}
+          <Chip label={`Both of us`} icon="people-outline" selected={who === 'both'} onPress={() => setWho('both')} />
+        </View>
+      ) : null}
       <SeenSegment value={seen} onChange={setSeen} style={{ marginHorizontal: S.pad, marginBottom: 18 }} />
       {home.loading && <Loading label="Finding things you can watch…" />}
       {home.error && <ErrorBox error={home.error} onRetry={home.reload} />}

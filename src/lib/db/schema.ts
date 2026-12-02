@@ -46,6 +46,17 @@ export const MIGRATIONS: string[] = [
     id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, content TEXT NOT NULL, at TEXT NOT NULL
   );
   `,
+  // v2: household members and their ratings (you stay in user_titles)
+  `
+  CREATE TABLE IF NOT EXISTS people (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS person_ratings (
+    person_id INTEGER NOT NULL, media_type TEXT NOT NULL, tmdb_id INTEGER NOT NULL,
+    title TEXT NOT NULL, rating INTEGER, thumb INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
+    PRIMARY KEY (person_id, media_type, tmdb_id)
+  );
+  `,
 ];
 
 /** Tables that hold personal data (exported in backups). Caches are excluded. */
@@ -57,4 +68,6 @@ export const USER_TABLES = [
   'feature_overrides',
   'saved_searches',
   'title_features',
+  'people',
+  'person_ratings',
 ] as const;

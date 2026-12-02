@@ -4,6 +4,10 @@ import {
   getAllTitleFeatures,
   getAllUserTitles,
   getOverrides,
+  getPeople,
+  getPersonRatings,
+  type Person,
+  type PersonRating,
   getSettings,
   getSubscriptions,
   saveTitleFeatures,
@@ -14,7 +18,7 @@ import { onChange } from './events';
 import { displayServiceName } from './providers';
 import { isSeen } from './seen';
 import { extractFeatures, type FeatureVec } from './recommend/features';
-import { buildProfile, type Profile } from './recommend/profile';
+import { buildProfile, combineProfiles, type Profile } from './recommend/profile';
 import { explain, scoreCandidate, type Candidate, type ScoreBreakdown, type ScoreWeights } from './recommend/score';
 import { monetizationFor, toDiscoverParams, type SearchCriteria } from './search/criteria';
 import type { Intent } from './search/intent';
@@ -48,6 +52,22 @@ export interface Ctx {
   users: Map<string, UserTitle>;
   profile: Profile;
   hasOmdb: boolean;
+  /** Other household members, their profiles, and their ratings by title key. */
+  people: Person[];
+  personProfiles: Map<number, Profile>;
+  personRatings: Map<string, PersonRating[]>;
+}
+
+/** Whose taste to use: 'me', a household member's id, or 'both' (you + first member). */
+export type ForWhom = 'me' | 'both' | number;
+
+export function profileFor(ctx: Ctx, who: ForWhom = 'me'): Profile {
+  if (who === 'me') return ctx.profile;
+  if (who === 'both') {
+    const other = ctx.people[0] && ctx.personProfiles.get(ctx.people[0].id);
+    return other ? combineProfiles(ctx.profile, other) : ctx.profile;
+  }
+  return ctx.personProfiles.get(who) ?? ctx.profile;
 }
 
 export const keyOf = (t: { mediaType: MediaType; id: number }) => `${t.mediaType}:${t.id}`;
@@ -77,13 +97,15 @@ onChange(() => {
 export async function loadCtx(): Promise<Ctx> {
   if (ctxCache) return ctxCache;
   const gen = ctxGen;
-  const [settings, subs, userList, feats, overrides, hasOmdb] = await Promise.all([
+  const [settings, subs, userList, feats, overrides, hasOmdb, people, ratings] = await Promise.all([
     getSettings(),
     getSubscriptions(),
     getAllUserTitles(),
     getAllTitleFeatures(),
     getOverrides(),
     omdb.hasKey(),
+    getPeople(),
+    getPersonRatings(),
   ]);
   const users = new Map(userList.map((u) => [keyOf(u), u]));
   const entries = userList.map((u) => {
@@ -91,15 +113,34 @@ export async function loadCtx(): Promise<Ctx> {
     return { user: u, features: f?.features ?? null, runtime: f?.runtime ?? null };
   });
   const profile = buildProfile(entries, overrides);
-  const ctx = { settings, subs, users, profile, hasOmdb };
+  const personRatings = new Map<string, PersonRating[]>();
+  for (const r of ratings) {
+    const k = keyOf(r);
+    personRatings.set(k, [...(personRatings.get(k) ?? []), r]);
+  }
+  const personProfiles = new Map<number, Profile>();
+  for (const p of people) {
+    const mine = ratings.filter((r) => r.personId === p.id);
+    personProfiles.set(
+      p.id,
+      buildProfile(
+        mine.map((r) => {
+          const f = feats.get(keyOf(r));
+          return { user: { mediaType: r.mediaType, id: r.id, title: r.title, rating: r.rating, thumb: r.thumb }, features: f?.features ?? null, runtime: f?.runtime ?? null };
+        }),
+      ),
+    );
+  }
+  const ctx: Ctx = { settings, subs, users, profile, hasOmdb, people, personProfiles, personRatings };
   if (gen === ctxGen) ctxCache = ctx;
   return ctx;
 }
 
 /** Make sure every title you've given feedback on has stored features (e.g. after a restore). */
 export async function backfillFeatures(max = 40): Promise<number> {
-  const [users, feats, settings] = await Promise.all([getAllUserTitles(), getAllTitleFeatures(), getSettings()]);
-  const missing = users.filter((u) => !feats.has(keyOf(u))).slice(0, max);
+  const [users, feats, settings, others] = await Promise.all([getAllUserTitles(), getAllTitleFeatures(), getSettings(), getPersonRatings()]);
+  const all = [...users, ...others.map((r) => ({ mediaType: r.mediaType, id: r.id }))];
+  const missing = [...new Map(all.filter((u) => !feats.has(keyOf(u))).map((u) => [keyOf(u), u])).values()].slice(0, max);
   await mapLimit(missing, 4, async (u) => {
     try {
       const { detail } = await tmdb.detail(u.mediaType, u.id, settings.availability.region);
@@ -141,6 +182,8 @@ export interface TitleBundle {
   ratings: ExternalRatings | null;
   ratingsError?: string | null;
   scored: ScoredTitle;
+  /** Other household members' opinions of this title. */
+  household: { name: string; rating: number | null; thumb: -1 | 0 | 1 }[];
 }
 
 export async function getTitle(mediaType: MediaType, id: number, opts?: { force?: boolean; verify?: boolean }): Promise<TitleBundle> {
@@ -172,7 +215,12 @@ export async function getTitle(mediaType: MediaType, id: number, opts?: { force?
   }
   if (!availability.verification) availability.verification = 'unverified';
   const scored = scoreOne(detail, availability, ratings, ctx);
-  return { detail, availability, secondary, secondaryError, ratings, ratingsError, scored };
+  const household = (ctx.personRatings.get(keyOf(detail)) ?? []).map((r) => ({
+    name: ctx.people.find((p) => p.id === r.personId)?.name ?? 'Someone',
+    rating: r.rating,
+    thumb: r.thumb,
+  }));
+  return { detail, availability, secondary, secondaryError, ratings, ratingsError, scored, household };
 }
 
 export function scoreOne(
@@ -512,7 +560,9 @@ export async function intentToCriteria(intent: Intent, mediaType: MediaType): Pr
 export async function candidatesForIntent(intent: Intent): Promise<{ results: ScoredTitle[]; notes: string[]; criteria: SearchCriteria }> {
   const ctx = await loadCtx();
   const types: MediaType[] = intent.mediaType === 'both' ? ['movie', 'tv'] : [intent.mediaType];
-  const profile = profileWithIntent(ctx.profile, intent);
+  // "Something my wife and I would both enjoy": use both tastes when a household member exists.
+  const base = intent.broadAppeal && ctx.people.length ? profileFor(ctx, 'both') : ctx.profile;
+  const profile = profileWithIntent(base, intent);
   const weights: ScoreWeights = intent.broadAppeal
     ? { ...ctx.settings.weights, quality: ctx.settings.weights.quality + 0.15, popularity: ctx.settings.weights.popularity + 0.1 }
     : ctx.settings.weights;
@@ -544,17 +594,22 @@ export interface HomeRow {
   items: ScoredTitle[];
 }
 
-export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatched'): Promise<{ rows: HomeRow[]; notes: string[] }> {
+export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatched', who: ForWhom = 'me'): Promise<{ rows: HomeRow[]; notes: string[] }> {
   const ctx = await loadCtx();
+  const profile = profileFor(ctx, who);
+  const partnerId = who === 'both' ? ctx.people[0]?.id : typeof who === 'number' ? who : undefined;
   const mt: MediaType = ctx.settings.defaultMediaType === 'tv' ? 'tv' : 'movie';
   const other: MediaType = mt === 'movie' ? 'tv' : 'movie';
   const base: SearchCriteria = { mediaType: mt, watched: seen, sort: 'personal' };
   const notes: string[] = [];
   // All rows load in parallel; they are shown in this fixed order.
   const tasks: Promise<HomeRow | null>[] = [];
+  // When picking for someone else (or both of you), also leave out what they've already seen.
+  const partnerSaw = (t: ScoredTitle) => partnerId != null && !!ctx.personRatings.get(t.key)?.some((r) => r.personId === partnerId);
   const safe = async (fn: () => Promise<HomeRow | null>): Promise<HomeRow | null> => {
     try {
       const r = await fn();
+      if (r && seen === 'unwatched' && partnerId != null) r.items = r.items.filter((t) => !partnerSaw(t));
       return r && r.items.length ? r : null;
     } catch (e) {
       if (e instanceof ApiError && e.kind === 'auth') throw e;
@@ -566,36 +621,36 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
   // Pool for "Recommended for you": popular + well-rated on your services + recs from your favorites.
   tasks.push(safe(async () => {
     const [a, b] = await Promise.all([
-      runSearch({ ...base, minTmdb: 6.5, minVotes: 300 }, { pages: 2 }),
-      runSearch({ ...base, sort: 'tmdb_rating', minVotes: 1000 }, { pages: 1 }),
+      runSearch({ ...base, minTmdb: 6.5, minVotes: 300 }, { pages: 2, profile }),
+      runSearch({ ...base, sort: 'tmdb_rating', minVotes: 1000 }, { pages: 1, profile }),
     ]);
     let pool = [...a.results, ...b.results];
-    const seeds = ctx.profile.liked.slice(0, 3);
+    const seeds = profile.liked.slice(0, 3);
     for (const s of seeds) {
       const [smt, sid] = s.key.split(':');
-      const recs = await runSearch({ ...base, mediaType: smt as MediaType, similarTo: [{ mediaType: smt as MediaType, id: +sid, title: s.title }] }, { pages: 1 });
+      const recs = await runSearch({ ...base, mediaType: smt as MediaType, similarTo: [{ mediaType: smt as MediaType, id: +sid, title: s.title }] }, { pages: 1, profile });
       pool = pool.concat(recs.results);
     }
     const unique = [...new Map(pool.map((t) => [t.key, t])).values()];
-    return { id: 'recommended', title: 'Recommended for You', subtitle: ctx.profile.feedbackCount ? undefined : 'Rate titles to personalize', items: sortResults(unique).slice(0, 20) };
+    return { id: 'recommended', title: who === 'me' ? 'Recommended for You' : who === 'both' ? 'Recommended for Both of You' : `Recommended for ${ctx.people.find((p) => p.id === who)?.name ?? 'Them'}`, subtitle: profile.feedbackCount ? undefined : 'Rate titles to personalize', items: sortResults(unique).slice(0, 20) };
   }));
 
-  const seed = ctx.profile.liked[0];
+  const seed = profile.liked[0];
   if (seed) {
     tasks.push(safe(async () => {
       const [smt, sid] = seed.key.split(':');
-      const r = await runSearch({ ...base, mediaType: smt as MediaType, similarTo: [{ mediaType: smt as MediaType, id: +sid, title: seed.title }] }, { pages: 1 });
+      const r = await runSearch({ ...base, mediaType: smt as MediaType, similarTo: [{ mediaType: smt as MediaType, id: +sid, title: seed.title }] }, { pages: 1, profile });
       return { id: 'because', title: `Because You Liked ${seed.title}`, items: r.results.slice(0, 20) };
     }));
   }
 
   tasks.push(safe(async () => {
-    const r = await runSearch({ ...base, sort: 'tmdb_rating', minVotes: 1500 }, { pages: 2 });
+    const r = await runSearch({ ...base, sort: 'tmdb_rating', minVotes: 1500 }, { pages: 2, profile });
     return { id: 'toprated', title: 'Top Rated on Your Services', subtitle: 'TMDB rating, 1,500+ votes', items: sortResults(r.results, 'tmdb_rating').slice(0, 20) };
   }));
 
   tasks.push(safe(async () => {
-    const r = await runSearch({ ...base, recentDays: 365, minVotes: 20, sort: 'popularity' }, { pages: 1 });
+    const r = await runSearch({ ...base, recentDays: 365, minVotes: 20, sort: 'popularity' }, { pages: 1, profile });
     return {
       id: 'new',
       title: 'New Releases on Your Services',
@@ -605,11 +660,11 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
   }));
 
   tasks.push(safe(async () => {
-    const r = await runSearch({ ...base, minTmdb: 7.2, minVotes: 80, maxVotes: 1200, sort: 'tmdb_rating' }, { pages: 2 });
+    const r = await runSearch({ ...base, minTmdb: 7.2, minVotes: 80, maxVotes: 1200, sort: 'tmdb_rating' }, { pages: 2, profile });
     return { id: 'gems', title: 'Hidden Gems', subtitle: 'Highly rated, fewer votes', items: r.results.slice(0, 20) };
   }));
 
-  const topGenre = Object.values(ctx.profile.features)
+  const topGenre = Object.values(profile.features)
     .filter((f) => f.feature.startsWith('kw:') || f.feature.startsWith('genre:'))
     .sort((a, b) => b.effective - a.effective)[0];
   if (topGenre && topGenre.effective > 0.15) {
@@ -625,7 +680,7 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
         if (!kw) return null;
         criteria = { ...criteria, keywordIds: [kw.id] };
       }
-      const r = await runSearch(criteria, { pages: 1 });
+      const r = await runSearch(criteria, { pages: 1, profile });
       return { id: 'explore', title: `Continue Exploring: ${name}`, subtitle: 'Your strongest taste signal', items: r.results.slice(0, 20) };
     }));
   }
@@ -633,11 +688,11 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
   // The other kind (TV shows when your default is movies, and vice versa).
   const otherLabel = other === 'tv' ? 'Shows' : 'Movies';
   tasks.push(safe(async () => {
-    const r = await runSearch({ ...base, mediaType: other, minTmdb: 6.5, minVotes: 200 }, { pages: 2 });
+    const r = await runSearch({ ...base, mediaType: other, minTmdb: 6.5, minVotes: 200 }, { pages: 2, profile });
     return { id: 'other-recs', title: `${otherLabel} for You`, subtitle: other === 'tv' ? 'TV series on your services' : 'Movies on your services', items: sortResults(r.results).slice(0, 20) };
   }));
   tasks.push(safe(async () => {
-    const r = await runSearch({ ...base, mediaType: other, sort: 'tmdb_rating', minVotes: 800 }, { pages: 1 });
+    const r = await runSearch({ ...base, mediaType: other, sort: 'tmdb_rating', minVotes: 800 }, { pages: 1, profile });
     return { id: 'other-top', title: `Top Rated ${otherLabel} on Your Services`, subtitle: 'TMDB rating, 800+ votes', items: sortResults(r.results, 'tmdb_rating').slice(0, 20) };
   }));
 
@@ -648,6 +703,7 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
     const items = await enrich(
       wl.map((u) => ({ mediaType: u.mediaType, id: u.id, title: u.title, posterPath: u.posterPath, year: u.year, genreIds: [] })),
       ctx,
+      { profile },
     );
     const allowed = allowedClasses(ctx.settings.availability);
     const watchable = items.filter((t) => isWatchable(t.availability, allowed));
