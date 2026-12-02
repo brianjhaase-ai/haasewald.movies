@@ -3,11 +3,14 @@
 ## Automated (runs in CI on every push)
 
 ```bash
-npm test            # Jest unit tests for the domain logic
+npm test            # Jest: domain logic + screen render tests
 npm run typecheck   # tsc --noEmit
+npm run lint        # ESLint
 ```
 
-The 46 unit tests cover:
+**Screen tests** (`src/ui/__tests__/screens.test.tsx`) render every screen with the real engine and recommender over a fake data layer (no network, no database), once with realistic data and once with empty data. They fail on any crash or logged error. They also check key flows: a channel listing showing as "AMC+", free Tubi titles counting as included, the assistant answering without AI, and saving a rating.
+
+**Logic tests** cover:
 
 - **Availability classification:** Prime vs. "Amazon Video" rent/buy; Prime with ads; AMC+ standalone vs. the "AMC+ Amazon Channel" listing (strict by default, plus opt-in equivalence); subscribing to a channel directly; tier equivalence ("Netflix basic with Ads"); services you don't have; region handling; unknown availability; allowed-class settings.
 - **Second source:** Streaming Availability parsing (subscription, add-on, rent, deep links, prices), garbage input, two-source verification.

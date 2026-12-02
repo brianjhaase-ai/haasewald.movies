@@ -48,7 +48,7 @@ jobs:
         run: npx eslint .
 
       - name: Unit tests
-        run: npx jest --ci
+        run: npx jest --ci --forceExit
 
       - name: Version
         id: version

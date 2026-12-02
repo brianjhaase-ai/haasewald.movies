@@ -16,7 +16,12 @@ export default function QuickRate() {
     const ctx = await loadCtx();
     const params = { sort_by: 'vote_count.desc', 'vote_count.gte': '3000', include_adult: 'false' };
     const pages = await Promise.all([1, 2, 3].map((p) => tmdb.discover(mt, { ...params, page: String(p) })));
-    const all = pages.flatMap((p) => p.results).filter((t) => !ctx.users.get(`${t.mediaType}:${t.id}`)?.rating);
+    const seen = new Set<number>();
+    // Pages can overlap when popularity shifts between requests; keep each title once.
+    const all = pages
+      .flatMap((p) => p.results)
+      .filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true)))
+      .filter((t) => !ctx.users.get(`${t.mediaType}:${t.id}`)?.rating);
     // Shuffle a little so it isn't always the same list.
     return all.sort(() => Math.random() - 0.5).slice(0, 40);
   }, [mt]);
