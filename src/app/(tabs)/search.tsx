@@ -23,12 +23,24 @@ export default function Search() {
   const [pages, setPages] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [genreNames, setGenreNames] = useState<Record<number, string>>({});
+  const [genreLists, setGenreLists] = useState<{ movie: { id: number; name: string }[]; tv: { id: number; name: string }[] }>({ movie: [], tv: [] });
 
   useEffect(() => {
     Promise.all([tmdb.genres('movie'), tmdb.genres('tv')])
-      .then(([a, b]) => setGenreNames(Object.fromEntries([...b, ...a].map((g) => [g.id, g.name]))))
+      .then(([a, b]) => {
+        setGenreNames(Object.fromEntries([...b, ...a].map((g) => [g.id, g.name])));
+        setGenreLists({ movie: a, tv: b });
+      })
       .catch(() => {});
   }, []);
+  const quickGenres = criteria.mediaType === 'tv' ? genreLists.tv : genreLists.movie;
+  const toggleGenre = (id: number) => {
+    setPages(1);
+    setCriteria((c) => {
+      const has = c.genreIds?.includes(id);
+      return { ...c, genreIds: has ? c.genreIds!.filter((x) => x !== id) : [...(c.genreIds ?? []), id], excludeGenreIds: c.excludeGenreIds?.filter((x) => x !== id) };
+    });
+  };
 
   const saved = useAsync(getSavedSearches, [], ['searches']);
   const results = useAsync(() => runSearch(effective, { pages }), [JSON.stringify(effective), pages], ['subscriptions', 'settings']);
@@ -103,6 +115,15 @@ export default function Search() {
         }}
         style={{ marginHorizontal: S.pad, marginTop: 10 }}
       />
+      {quickGenres.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 10 }} contentContainerStyle={{ paddingHorizontal: S.pad, gap: 6 }}>
+          {[...quickGenres]
+            .sort((a, b) => Number(!!criteria.genreIds?.includes(b.id)) - Number(!!criteria.genreIds?.includes(a.id)))
+            .map((g) => (
+              <Chip key={g.id} label={g.name} selected={!!criteria.genreIds?.includes(g.id)} onPress={() => toggleGenre(g.id)} />
+            ))}
+        </ScrollView>
+      ) : null}
       {saved.data?.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: S.pad, gap: 6 }}>
           {saved.data.map((s) => (
