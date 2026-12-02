@@ -544,10 +544,11 @@ export interface HomeRow {
   items: ScoredTitle[];
 }
 
-export async function buildHome(): Promise<{ rows: HomeRow[]; notes: string[] }> {
+export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatched'): Promise<{ rows: HomeRow[]; notes: string[] }> {
   const ctx = await loadCtx();
   const mt: MediaType = ctx.settings.defaultMediaType === 'tv' ? 'tv' : 'movie';
-  const base: SearchCriteria = { mediaType: mt, watched: 'unwatched', sort: 'personal' };
+  const other: MediaType = mt === 'movie' ? 'tv' : 'movie';
+  const base: SearchCriteria = { mediaType: mt, watched: seen, sort: 'personal' };
   const notes: string[] = [];
   // All rows load in parallel; they are shown in this fixed order.
   const tasks: Promise<HomeRow | null>[] = [];
@@ -629,7 +630,19 @@ export async function buildHome(): Promise<{ rows: HomeRow[]; notes: string[] }>
     }));
   }
 
+  // The other kind (TV shows when your default is movies, and vice versa).
+  const otherLabel = other === 'tv' ? 'Shows' : 'Movies';
   tasks.push(safe(async () => {
+    const r = await runSearch({ ...base, mediaType: other, minTmdb: 6.5, minVotes: 200 }, { pages: 2 });
+    return { id: 'other-recs', title: `${otherLabel} for You`, subtitle: other === 'tv' ? 'TV series on your services' : 'Movies on your services', items: sortResults(r.results).slice(0, 20) };
+  }));
+  tasks.push(safe(async () => {
+    const r = await runSearch({ ...base, mediaType: other, sort: 'tmdb_rating', minVotes: 800 }, { pages: 1 });
+    return { id: 'other-top', title: `Top Rated ${otherLabel} on Your Services`, subtitle: 'TMDB rating, 800+ votes', items: sortResults(r.results, 'tmdb_rating').slice(0, 20) };
+  }));
+
+  tasks.push(safe(async () => {
+    if (seen === 'watched') return null;
     const wl = [...ctx.users.values()].filter((u) => u.watchlist && !isSeen(u));
     if (!wl.length) return null;
     const items = await enrich(

@@ -1,8 +1,9 @@
-import { DEFAULT_AVAILABILITY_PREFS, allowedClasses, isWatchable, summarizeAvailability, verifyAgainst } from '../availability';
+import { DEFAULT_AVAILABILITY_PREFS, allowedClasses, isWatchable, summarizeAvailability, verifyAgainst , expandProviderIds } from '../availability';
 import { normalizeProviders } from '../api/tmdb';
 import { parseStreamingAvailability } from '../api/streamingAvailability';
 import { displayServiceName, familyKey, isChannelProvider, isUsualService, providerSearchLink } from '../providers';
 import type { Subscription } from '../types';
+
 
 // Shape of TMDB /movie/{id}/watch/providers (data by JustWatch).
 const tmdbProviders = {
@@ -201,8 +202,6 @@ describe('Streaming Availability second source', () => {
     expect(parseStreamingAvailability({ streamingOptions: { us: 'nope' } }, 'US').offers).toEqual([]);
   });
 });
-
-import { expandProviderIds } from '../availability';
 describe('search pre-filter covers every listing of your services', () => {
   const all = [
     { provider_id: 9, provider_name: 'Amazon Prime Video' },

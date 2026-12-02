@@ -401,3 +401,40 @@ const styles = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border },
   stepBtn: { padding: 8 },
 });
+
+export type SeenMode = 'unwatched' | 'watched' | 'any';
+
+/** Three-way "Not seen | Seen | Both" selector (one connected control, not a toggle). */
+export function SeenSegment({ value, onChange, style }: { value: SeenMode; onChange: (v: SeenMode) => void; style?: StyleProp<ViewStyle> }) {
+  const opts: [SeenMode, string, IconName][] = [
+    ['unwatched', 'Not seen', 'eye-off-outline'],
+    ['watched', 'Seen', 'eye-outline'],
+    ['any', 'Both', 'albums-outline'],
+  ];
+  return (
+    <View style={[segStyles.segment, style]} accessibilityRole="radiogroup">
+      {opts.map(([k, label, icon]) => {
+        const on = value === k;
+        return (
+          <Pressable
+            key={k}
+            onPress={() => onChange(k)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            style={({ pressed }) => [segStyles.segmentItem, on && segStyles.segmentItemOn, pressed && { opacity: 0.7 }]}
+          >
+            <Ionicons name={icon} size={14} color={on ? '#1A1407' : C.textDim} />
+            <Text style={[segStyles.segmentText, on && { color: '#1A1407' }]}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const segStyles = StyleSheet.create({
+  segment: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 12, borderWidth: 1, borderColor: C.border, padding: 3 },
+  segmentItem: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: 9, gap: 5 },
+  segmentItemOn: { backgroundColor: C.accent },
+  segmentText: { color: C.textDim, fontWeight: '700', fontSize: 13 },
+});

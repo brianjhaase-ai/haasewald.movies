@@ -6,7 +6,7 @@ import { deleteSavedSearch, getSavedSearches, saveSearch } from '@/lib/db/repo';
 import { runSearch } from '@/lib/engine';
 import { DEFAULT_CRITERIA, describeCriteria, type SearchCriteria } from '@/lib/search/criteria';
 import { tmdb } from '@/lib/services';
-import { Button, Chip, Empty, ErrorBox, Input, Loading, Notes, TitleListItem } from '@/ui/components';
+import { Button, Chip, SeenSegment, Empty, ErrorBox, Input, Loading, Notes, TitleListItem } from '@/ui/components';
 import { FilterSheet } from '@/ui/FilterSheet';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
@@ -15,7 +15,7 @@ export default function Search() {
   const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
   const [criteria, setCriteria] = useState<SearchCriteria>(DEFAULT_CRITERIA);
-  // Seen filter: "auto" = Not seen when browsing, All when looking up a title by name.
+  // Seen filter: "auto" = Not seen when browsing, Both when looking up a title by name.
   const [seenPick, setSeenPick] = useState<'auto' | 'unwatched' | 'watched' | 'any'>('auto');
   const seenEffective = seenPick === 'auto' ? (criteria.query ? 'any' : 'unwatched') : seenPick;
   const effective = useMemo(() => ({ ...criteria, watched: seenEffective }), [criteria, seenEffective]);
@@ -79,26 +79,14 @@ export default function Search() {
           </Pressable>
         </View>
       </View>
-      <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: S.pad, marginTop: 10 }}>
-        {(
-          [
-            ['unwatched', 'Not seen'],
-            ['watched', 'Seen'],
-            ['any', 'All'],
-          ] as const
-        ).map(([k, label]) => (
-          <Chip
-            key={k}
-            label={label}
-            icon={k === 'watched' ? 'eye' : k === 'unwatched' ? 'eye-off-outline' : undefined}
-            selected={seenEffective === k}
-            onPress={() => {
-              setPages(1);
-              setSeenPick(k);
-            }}
-          />
-        ))}
-      </View>
+      <SeenSegment
+        value={seenEffective}
+        onChange={(k) => {
+          setPages(1);
+          setSeenPick(k);
+        }}
+        style={{ marginHorizontal: S.pad, marginTop: 10 }}
+      />
       {saved.data?.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: S.pad, gap: 6 }}>
           {saved.data.map((s) => (

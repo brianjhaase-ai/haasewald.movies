@@ -113,8 +113,8 @@ jest.mock('@/lib/services', () => {
     2: raw(2, 'Sicario', [[80, 'Crime'], [18, 'Drama']]),
     3: raw(3, 'Free Movie', [[37, 'Western']], { ads: [{ provider_id: 73, provider_name: 'Tubi TV', logo_path: '/t.jpg' }] }),
   };
-  const list = () => Object.values(catalog).map((r) => normalizeSummary(r, 'movie'));
-  const page = () => ({ page: 1, totalPages: 1, totalResults: 3, results: list() });
+  const list = (mt = 'movie') => Object.values(catalog).map((r) => normalizeSummary({ ...r, media_type: mt }, mt));
+  const page = (mt = 'movie') => ({ page: 1, totalPages: 1, totalResults: 3, results: list(mt) });
   return {
     tmdb: {
       hasKey: async () => true,
@@ -129,10 +129,10 @@ jest.mock('@/lib/services', () => {
       ],
       regions: async () => [{ iso_3166_1: 'US', english_name: 'United States' }],
       search: async () => page(),
-      discover: async () => page(),
+      discover: async (mt: string) => page(mt),
       detail: async (mt: string, id: number, region: string) => {
         const r = catalog[id] ?? catalog[1];
-        return { detail: normalizeDetail(r, 'movie', region), availability: normalizeProviders(r['watch/providers'], region, Date.now()) };
+        return { detail: normalizeDetail(r, mt === 'tv' ? 'tv' : 'movie', region), availability: normalizeProviders(r['watch/providers'], region, Date.now()) };
       },
       watchProviders: async (_mt: string, id: number, region: string) => normalizeProviders(catalog[id]['watch/providers'], region),
       recommendations: async () => list(),
@@ -275,7 +275,7 @@ describe('key flows', () => {
     await fireEvent.press(screen.getByText('Seen'));
     await waitFor(() => expect(screen.getByText('Sicario')).toBeTruthy());
     expect(screen.queryByText('Wind River')).toBeNull();
-    await fireEvent.press(screen.getByText('All'));
+    await fireEvent.press(screen.getByText('Both'));
     await waitFor(() => expect(screen.getByText('Wind River')).toBeTruthy());
     expect(screen.getByText('Sicario')).toBeTruthy();
   });
@@ -312,6 +312,16 @@ describe('key flows', () => {
     await fireEvent.changeText(screen.getByPlaceholderText(/Title, or leave empty/), 'zzz-no-match');
     await fireEvent(screen.getByPlaceholderText(/Title, or leave empty/), 'submitEditing');
     await waitFor(() => expect(screen.queryByText('Sicario')).toBeNull());
+  });
+
+  test('Home: Not seen / Seen / Both selector changes the rows; TV rows appear', async () => {
+    const Home = require('@/app/(tabs)/index').default;
+    await render(<Home />);
+    await waitFor(() => expect(screen.getByText('Shows for You')).toBeTruthy());
+    expect(screen.getByText('Not seen')).toBeTruthy();
+    expect(screen.getByText('Both')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Seen'));
+    await waitFor(() => expect(screen.getAllByText('Sicario').length).toBeGreaterThan(0));
   });
 });
 

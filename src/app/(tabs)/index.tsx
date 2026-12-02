@@ -7,7 +7,7 @@ import { Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { imageUrl } from '@/lib/api/tmdb';
 import { buildHome, loadCtx } from '@/lib/engine';
-import { AvailabilityPill, Button, Card, Empty, ErrorBox, Loading, Notes, ScoreBadge, TitleRow, openTitle } from '@/ui/components';
+import { AvailabilityPill, Button, Card, Empty, ErrorBox, Loading, Notes, ScoreBadge, SeenSegment, TitleRow, openTitle, type SeenMode } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
 
@@ -15,10 +15,11 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [refreshing, setRefreshing] = useState(false);
+  const [seen, setSeen] = useState<SeenMode>('unwatched');
   const home = useAsync(async () => {
-    const [h, ctx] = await Promise.all([buildHome(), loadCtx()]);
+    const [h, ctx] = await Promise.all([buildHome(seen), loadCtx()]);
     return { ...h, ctx };
-  }, [], ['settings', 'subscriptions', 'user', 'profile', 'restore', 'keys']);
+  }, [seen], ['settings', 'subscriptions', 'user', 'profile', 'restore', 'keys']);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -92,7 +93,8 @@ export default function Home() {
         </Pressable>
       )}
 
-      {home.loading && !home.data && <Loading label="Finding things you can watch…" />}
+      <SeenSegment value={seen} onChange={setSeen} style={{ marginHorizontal: S.pad, marginBottom: 18 }} />
+      {home.loading && <Loading label="Finding things you can watch…" />}
       {home.error && <ErrorBox error={home.error} onRetry={home.reload} />}
       {home.data && <Notes notes={home.data.notes} />}
       {home.data?.rows.map((r) => (
