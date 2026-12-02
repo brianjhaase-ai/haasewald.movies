@@ -29,7 +29,7 @@ export async function exportData(db: SqlLike, schemaVersion: number): Promise<Ba
 export function validateBackup(json: unknown): BackupFile {
   const b = json as BackupFile;
   if (!b || b.app !== 'haasewald-movies' || typeof b.tables !== 'object') {
-    throw new Error('This file is not a Double Feature backup.');
+    throw new Error('This file is not a Family Feature backup.');
   }
   if (b.format !== 1) throw new Error(`Unsupported backup format ${b.format}.`);
   return b;

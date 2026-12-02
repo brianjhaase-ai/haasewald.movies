@@ -1,4 +1,4 @@
-# Double Feature
+# Family Feature
 
 A personal Android app for finding something good to watch on the services you actually pay for.
 

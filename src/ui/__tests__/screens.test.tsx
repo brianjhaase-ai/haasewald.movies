@@ -442,10 +442,10 @@ describe('key flows', () => {
     const spy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' } as any);
     const Household = require('@/app/settings/household').default;
     await render(<Household />);
-    await fireEvent.press(await screen.findByText('Invite someone to Double Feature'));
+    await fireEvent.press(await screen.findByText('Invite someone to Family Feature'));
     await waitFor(() => expect(spy).toHaveBeenCalled());
     const msg = (spy.mock.calls[0][0] as any).message as string;
-    expect(msg).toContain('https://github.com/brianjhaase-ai/haasewald.movies/releases/latest/download/double-feature.apk');
+    expect(msg).toContain('https://github.com/brianjhaase-ai/haasewald.movies/releases/latest/download/family-feature.apk');
     expect(msg).toContain('TMDB key');
     spy.mockRestore();
   });

@@ -6,7 +6,7 @@ const [maj, min, pat] = version.split('.').map((n: string) => parseInt(n, 10) ||
 const versionCode = parseInt(process.env.VERSION_CODE ?? '', 10) || maj * 10000 + min * 100 + pat;
 
 const config: ExpoConfig = {
-  name: 'Double Feature',
+  name: 'Family Feature',
   // Internal ids below stay the same so updates install over the existing app and keep your data.
   slug: 'haasewald-movies',
   version,

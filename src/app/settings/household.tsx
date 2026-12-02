@@ -26,7 +26,7 @@ export default function Household() {
 
   const invite = async (to?: string) => {
     try {
-      await Share.share({ message: inviteMessage(hh?.myName, to, hh?.code), title: 'Join me on Double Feature' });
+      await Share.share({ message: inviteMessage(hh?.myName, to, hh?.code), title: 'Join me on Family Feature' });
     } catch {
       // Share sheet closed or unavailable; nothing to do.
     }
@@ -37,7 +37,7 @@ export default function Household() {
     if (!n) return;
     await addPerson(n);
     setName('');
-    Alert.alert(`Invite ${n}?`, `Send ${n} a link to install Double Feature on their own phone${hh ? ' and join your household' : ''}.`, [
+    Alert.alert(`Invite ${n}?`, `Send ${n} a link to install Family Feature on their own phone${hh ? ' and join your household' : ''}.`, [
       { text: 'Not now', style: 'cancel' },
       { text: 'Send invite', onPress: () => invite(n) },
     ]);
@@ -63,7 +63,7 @@ export default function Household() {
 
       {!hh ? (
         <>
-          <Button label="Invite someone to Double Feature" icon="paper-plane-outline" onPress={() => invite()} style={{ marginTop: 16 }} />
+          <Button label="Invite someone to Family Feature" icon="paper-plane-outline" onPress={() => invite()} style={{ marginTop: 16 }} />
           <Text style={[T.small, { marginTop: 8 }]}>Opens your share menu (text, email, WhatsApp…) with a download link.</Text>
         </>
       ) : null}

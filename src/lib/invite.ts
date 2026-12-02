@@ -1,14 +1,14 @@
 import { formatCode, joinLink } from './household/model';
 
-/** Invitations to install Double Feature on someone else's phone. */
-export const DOWNLOAD_URL = 'https://github.com/brianjhaase-ai/haasewald.movies/releases/latest/download/double-feature.apk';
+/** Invitations to install Family Feature on someone else's phone. */
+export const DOWNLOAD_URL = 'https://github.com/brianjhaase-ai/haasewald.movies/releases/latest/download/family-feature.apk';
 export const RELEASES_URL = 'https://github.com/brianjhaase-ai/haasewald.movies/releases/latest';
 
 export function inviteMessage(fromName?: string, toName?: string, householdCode?: string): string {
   const hi = toName?.trim() ? `Hi ${toName.trim()}! ` : '';
   const from = fromName?.trim() ? ` – ${fromName.trim()}` : '';
   return [
-    `${hi}I'm using Double Feature to find movies and shows on our streaming services. Get it for your Android phone:`,
+    `${hi}I'm using Family Feature to find movies and shows on our streaming services. Get it for your Android phone:`,
     '',
     DOWNLOAD_URL,
     '',

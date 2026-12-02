@@ -61,7 +61,7 @@ function UpdateCard() {
 export default function About() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: S.pad, paddingBottom: 60 }}>
-      <Text style={T.h2}>Double Feature {Constants.expoConfig?.version ?? ''}</Text>
+      <Text style={T.h2}>Family Feature {Constants.expoConfig?.version ?? ''}</Text>
       <Text style={[T.body, { marginTop: 6 }]}>A personal, non-commercial app. No account, no server, no tracking.</Text>
       <UpdateCard />
 

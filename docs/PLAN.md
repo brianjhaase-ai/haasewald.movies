@@ -1,4 +1,4 @@
-# Double Feature: Architecture & Development Plan
+# Family Feature: Architecture & Development Plan
 
 (Formerly "Haasewald Movies". The Android package id `com.haasewald.movies` and the repository name are unchanged on purpose, so updates keep installing over the existing app.)
 

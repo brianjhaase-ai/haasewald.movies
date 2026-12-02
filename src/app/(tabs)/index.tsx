@@ -149,11 +149,11 @@ export default function Home() {
   );
 }
 
-/** "Double Feature" wordmark in the display serif. */
+/** "Family Feature" wordmark in the display serif. */
 function Wordmark() {
   return (
     <Text style={T.brand}>
-      Double <Text style={[T.brand, { color: C.text }]}>Feature</Text>
+      Family <Text style={[T.brand, { color: C.text }]}>Feature</Text>
     </Text>
   );
 }
