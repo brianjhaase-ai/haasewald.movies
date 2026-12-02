@@ -148,10 +148,17 @@ export default function TitleScreen() {
           })()
         : null}
       {u?.notes ? <Text style={[T.small, { paddingHorizontal: S.pad, marginTop: 8 }]}>Your notes: {u.notes}</Text> : null}
+      {b.family ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.pad, marginTop: 10 }}>
+          <Ionicons name="people" size={16} color={C.accent} />
+          <Text style={{ color: C.accent, fontWeight: '700', marginLeft: 6 }}>Family rating {b.family.avg}/10</Text>
+          <Text style={[T.small, { marginLeft: 6 }]}>average of {b.family.count} ratings</Text>
+        </View>
+      ) : null}
       {b.household.length ? (
-        <Text style={[T.small, { paddingHorizontal: S.pad, marginTop: 8, color: C.textDim }]}>
+        <Text style={[T.small, { paddingHorizontal: S.pad, marginTop: 6, color: C.textDim }]}>
           {b.household
-            .map((h) => `${h.name}: ${h.rating ? `${h.rating}/10` : h.thumb === 1 ? 'liked it' : h.thumb === -1 ? 'didn’t like it' : ''}`)
+            .map((h) => `${h.name}: ${h.rating ? `${h.rating}/10` : h.thumb === 1 ? 'liked it' : h.thumb === -1 ? 'didn’t like it' : h.watched ? 'seen it' : ''}`)
             .join(' · ')}
         </Text>
       ) : null}

@@ -1,0 +1,77 @@
+import { CODE_ALPHABET, decodeSnapshot, encodeSnapshot, familyRating, formatCode, newHouseholdCode, parseCode, parseRemoteWatchlist, planWatchlistMerge, type SharedWatchItem } from '../household/model';
+import type { UserTitle } from '../types';
+
+const bytes = (seed: number) => (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + seed * 11) % 256);
+
+describe('household codes', () => {
+  it('makes 20-character codes from the unambiguous alphabet', () => {
+    const c = newHouseholdCode(bytes(3));
+    expect(c).toHaveLength(20);
+    for (const ch of c) expect(CODE_ALPHABET).toContain(ch);
+  });
+  it('formats and parses codes however they are typed or pasted', () => {
+    const c = newHouseholdCode(bytes(5));
+    const f = formatCode(c);
+    expect(f).toMatch(/^(.{4}-){4}.{4}$/);
+    expect(parseCode(f)).toBe(c);
+    expect(parseCode(f.toLowerCase())).toBe(c);
+    expect(parseCode(c)).toBe(c);
+    expect(parseCode(`haasewald://join?code=${f}`)).toBe(c);
+    expect(parseCode(`Then join our household... enter the code ${f}\n– Brian`)).toBe(c);
+    expect(parseCode('ABCD')).toBeNull();
+    expect(parseCode('OOOO-IIII-1111-0000-LLLL')).toBeNull();
+  });
+});
+
+describe('snapshots', () => {
+  const u = (p: Partial<UserTitle>): UserTitle => ({ mediaType: 'movie', id: 1, title: 'X', ...p }) as UserTitle;
+  it('shares ratings, thumbs and seen marks only', () => {
+    const s = encodeSnapshot([
+      u({ id: 1, rating: 8, thumb: 1, watched: true }),
+      u({ id: 2, mediaType: 'tv', watched: true }),
+      u({ id: 3, watchlist: true, notes: 'private' }),
+    ]);
+    expect(s).not.toContain('private');
+    expect(decodeSnapshot(s)).toEqual([
+      { mediaType: 'movie', id: 1, title: 'X', rating: 8, thumb: 1, watched: true },
+      { mediaType: 'tv', id: 2, title: 'X', rating: null, thumb: 0, watched: true },
+    ]);
+  });
+  it('ignores garbage', () => {
+    expect(decodeSnapshot('nope')).toEqual([]);
+    expect(decodeSnapshot(JSON.stringify([['x', 1], ['m', 'a'], ['m', 5, 'Ok', 42, 9, 0]]))).toEqual([{ mediaType: 'movie', id: 5, title: 'Ok', rating: null, thumb: 0, watched: false }]);
+  });
+});
+
+describe('shared watchlist merge', () => {
+  const item = (k: string): SharedWatchItem => ({ mediaType: k[0] === 't' ? 'tv' : 'movie', id: Number(k.slice(1)), title: k });
+  const remote = (...ks: string[]) => new Map(ks.map((k) => [k, item(k)]));
+  it('first sync: both sides are combined', () => {
+    const p = planWatchlistMerge(['m1', 'm2'], remote('m2', 't3'), []);
+    expect(p.pushRemote).toEqual(['m1']);
+    expect(p.addLocal.map((i) => i.title)).toEqual(['t3']);
+    expect(p.known).toEqual(['m1', 'm2', 't3']);
+  });
+  it('removals on either side win over stale copies', () => {
+    // m1 removed by someone else; t3 removed here; m4 added elsewhere; m5 added here.
+    const p = planWatchlistMerge(['m1', 'm2', 'm5'], remote('m2', 't3', 'm4'), ['m1', 'm2', 't3']);
+    expect(p.removeLocal).toEqual(['m1']);
+    expect(p.deleteRemote).toEqual(['t3']);
+    expect(p.addLocal.map((i) => i.title)).toEqual(['m4']);
+    expect(p.pushRemote).toEqual(['m5']);
+    expect(p.known).toEqual(['m2', 'm4', 'm5']);
+  });
+  it('parses remote entries defensively', () => {
+    const m = parseRemoteWatchlist({ m7: { mt: 'movie', id: 7, title: 'A', by: 'Jen' }, m8: { mt: 'tv', id: 8 }, bad: 3 });
+    expect([...m.keys()]).toEqual(['m7']);
+    expect(m.get('m7')?.by).toBe('Jen');
+  });
+});
+
+describe('family rating', () => {
+  it('averages everyone’s numeric ratings once two people rated', () => {
+    expect(familyRating([8, null, 7, 9])).toEqual({ avg: 8, count: 3 });
+    expect(familyRating([7, 8])).toEqual({ avg: 7.5, count: 2 });
+    expect(familyRating([9, null])).toBeNull();
+  });
+});

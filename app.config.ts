@@ -50,6 +50,14 @@ const config: ExpoConfig = {
   experiments: {
     typedRoutes: false,
   },
+  extra: {
+    // Household sync across phones uses the same free Firebase project as the Haasewald GPS app.
+    // The key comes from a GitHub secret at build time; without it the app works, minus sync.
+    firebase: {
+      apiKey: process.env.FIREBASE_API_KEY ?? '',
+      databaseUrl: process.env.FIREBASE_DB_URL ?? 'https://haasewald-default-rtdb.firebaseio.com',
+    },
+  },
 };
 
 export default config;

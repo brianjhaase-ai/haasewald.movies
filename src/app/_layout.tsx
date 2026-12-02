@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getDb, pruneCache } from '@/lib/db';
 import { getSettings } from '@/lib/db/repo';
 import { backfillFeatures } from '@/lib/engine';
+import { startHouseholdAutoSync } from '@/lib/household/syncIo';
 import { getSecret } from '@/lib/secrets';
 import { F, FONT_FILES } from '@/ui/fonts';
 import { C, T } from '@/ui/theme';
@@ -50,6 +51,7 @@ export default function RootLayout() {
           // Housekeeping in the background.
           pruneCache().catch(() => {});
           backfillFeatures().catch(() => {});
+          startHouseholdAutoSync();
         }
       } catch (e) {
         setFatal((e as Error).message);
@@ -96,6 +98,7 @@ export default function RootLayout() {
           <Stack.Screen name="episodes/[id]/[season]" options={{ title: 'Episodes' }} />
           <Stack.Screen name="settings/household" options={{ title: 'Household' }} />
           <Stack.Screen name="settings/import" options={{ title: 'Import Ratings' }} />
+          <Stack.Screen name="join" options={{ headerShown: false }} />
           <Stack.Screen name="pick" options={{ title: 'Pick for Tonight' }} />
           <Stack.Screen name="quickrate" options={{ title: 'Mark What You’ve Seen' }} />
         </Stack>

@@ -39,7 +39,8 @@ export default function Feedback() {
         getPersonRatings(),
       ]);
       setDetail(d);
-      setPeople(ppl);
+      // People synced from their own phone rate there; only people without a phone are rated here.
+      setPeople(ppl.filter((p) => !p.remoteUid));
       setTheirs(
         Object.fromEntries(pr.filter((r) => r.mediaType === mediaType && r.id === id).map((r) => [r.personId, { rating: r.rating, thumb: r.thumb }])),
       );

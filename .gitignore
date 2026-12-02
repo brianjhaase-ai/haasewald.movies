@@ -47,3 +47,4 @@ dist/
 *.apk
 signing-secrets.txt
 dist-preview/
+firebase-rules-for-console.json

@@ -17,6 +17,7 @@ import {
 } from './db/repo';
 import { onChange } from './events';
 import { displayServiceName } from './providers';
+import { familyRating } from './household/model';
 import { isSeen } from './seen';
 import { extractFeatures, type FeatureVec } from './recommend/features';
 import { buildProfile, combineProfiles, type Profile } from './recommend/profile';
@@ -184,7 +185,9 @@ export interface TitleBundle {
   ratingsError?: string | null;
   scored: ScoredTitle;
   /** Other household members' opinions of this title. */
-  household: { name: string; rating: number | null; thumb: -1 | 0 | 1 }[];
+  household: { name: string; rating: number | null; thumb: -1 | 0 | 1; watched: boolean }[];
+  /** Average of everyone's ratings (yours included) once two or more people have rated. */
+  family: { avg: number; count: number } | null;
 }
 
 export async function getTitle(mediaType: MediaType, id: number, opts?: { force?: boolean; verify?: boolean }): Promise<TitleBundle> {
@@ -220,8 +223,11 @@ export async function getTitle(mediaType: MediaType, id: number, opts?: { force?
     name: ctx.people.find((p) => p.id === r.personId)?.name ?? 'Someone',
     rating: r.rating,
     thumb: r.thumb,
+    watched: !!r.watched,
   }));
-  return { detail, availability, secondary, secondaryError, ratings, ratingsError, scored, household };
+  const mine = ctx.users.get(keyOf(detail))?.rating ?? null;
+  const family = familyRating([mine, ...household.map((h) => h.rating)]);
+  return { detail, availability, secondary, secondaryError, ratings, ratingsError, scored, household, family };
 }
 
 export function scoreOne(

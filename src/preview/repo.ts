@@ -86,3 +86,5 @@ export async function setEpisodesSeen(tvId: number, eps: { season: number; episo
   if (seen) episodes = [...episodes, ...eps.map((e) => ({ tvId, ...e }))];
   emitChange('user');
 }
+export async function applyRemoteMembers() {}
+export async function removeRemotePeople() {}

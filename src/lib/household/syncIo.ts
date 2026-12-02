@@ -1,0 +1,167 @@
+/**
+ * Household sync: the network + database side. See model.ts for what is shared.
+ * Firebase layout: /df/h/<code>/m/<uid> = { name, t, snap }   (each phone writes only its own)
+ *                  /df/h/<code>/wl/<m123|t456> = { mt, id, title, poster, year, by, t }
+ */
+import * as Crypto from 'expo-crypto';
+import { AppState } from 'react-native';
+import { applyRemoteMembers, getAllUserTitles, getSettings, removeRemotePeople, updateSettings, upsertUserTitle, type HouseholdSettings } from '../db/repo';
+import { emitChange, onChange } from '../events';
+import { fb, firebaseConfig, myUid, type FirebaseConfig } from './firebase';
+import { decodeSnapshot, encodeSnapshot, newHouseholdCode, parseRemoteWatchlist, planWatchlistMerge, remoteWatchItem, wlKey } from './model';
+
+interface RemoteMember {
+  name?: string;
+  t?: number;
+  snap?: string;
+}
+interface RemoteHousehold {
+  m?: Record<string, RemoteMember>;
+  wl?: Record<string, unknown>;
+}
+
+const base = (code: string) => `df/h/${code}`;
+
+export function syncAvailable(): boolean {
+  return firebaseConfig() != null;
+}
+
+function cfgOrThrow(): FirebaseConfig {
+  const cfg = firebaseConfig();
+  if (!cfg) throw new Error('Household sync is not set up in this build of the app.');
+  return cfg;
+}
+
+async function writeMe(cfg: FirebaseConfig, code: string, name: string): Promise<string> {
+  const uid = await myUid(cfg);
+  const snap = encodeSnapshot(await getAllUserTitles());
+  await fb.put(cfg, `${base(code)}/m/${uid}`, { name: name.slice(0, 40), t: Date.now(), snap });
+  return uid;
+}
+
+/** Start a new household with this phone as its first member. */
+export async function createHousehold(myName: string): Promise<string> {
+  const cfg = cfgOrThrow();
+  const code = newHouseholdCode((n) => Crypto.getRandomBytes(n));
+  // Your current watchlist becomes the shared one.
+  await updateSettings({ household: { code, myName: myName.trim(), knownWatchlist: [], lastSync: null, lastError: null } });
+  await writeMe(cfg, code, myName.trim());
+  await syncHousehold();
+  return code;
+}
+
+/** Join an existing household. Fails if nobody has used the code. */
+export async function joinHousehold(code: string, myName: string): Promise<{ members: number }> {
+  const cfg = cfgOrThrow();
+  const existing = await fb.get<Record<string, unknown> | null>(cfg, `${base(code)}/m`);
+  if (!existing || !Object.keys(existing).length) throw new Error('No household uses that code. Check it and try again.');
+  await updateSettings({ household: { code, myName: myName.trim(), knownWatchlist: [], lastSync: null, lastError: null } });
+  await syncHousehold();
+  return { members: Object.keys(existing).length + 1 };
+}
+
+export async function leaveHousehold(): Promise<void> {
+  const { household } = await getSettings();
+  const cfg = firebaseConfig();
+  if (household && cfg) {
+    try {
+      const uid = await myUid(cfg);
+      await fb.del(cfg, `${base(household.code)}/m/${uid}`);
+    } catch {
+      // Offline: the others keep seeing your last ratings until you rejoin; nothing else to do.
+    }
+  }
+  await updateSettings({ household: null });
+  await removeRemotePeople();
+}
+
+export async function renameMe(name: string): Promise<void> {
+  const { household } = await getSettings();
+  if (!household) return;
+  await updateSettings({ household: { ...household, myName: name.trim() } });
+  await syncHousehold();
+}
+
+let running: Promise<void> | null = null;
+let applying = false;
+
+/** Upload this phone's ratings and seen marks, download everyone else's, merge the shared watchlist. */
+export function syncHousehold(): Promise<void> {
+  if (running) return running;
+  running = doSync().finally(() => {
+    running = null;
+  });
+  return running;
+}
+
+async function doSync(): Promise<void> {
+  const settings = await getSettings();
+  const hh = settings.household;
+  const cfg = firebaseConfig();
+  if (!hh || !cfg) return;
+  const save = (patch: Partial<HouseholdSettings>) => updateSettings({ household: { ...hh, ...patch } });
+  try {
+    const uid = await writeMe(cfg, hh.code, hh.myName);
+    const remote = (await fb.get<RemoteHousehold | null>(cfg, base(hh.code))) ?? {};
+
+    applying = true;
+    // Other members' ratings and seen marks.
+    const members = Object.entries(remote.m ?? {})
+      .filter(([id]) => id !== uid)
+      .map(([id, m]) => ({ uid: id, name: (m?.name || 'Family member').slice(0, 40), items: decodeSnapshot(m?.snap) }));
+    await applyRemoteMembers(members);
+
+    // Shared watchlist.
+    const users = await getAllUserTitles();
+    const localWl = new Map(users.filter((u) => u.watchlist).map((u) => [wlKey(u), u]));
+    const remoteWl = parseRemoteWatchlist(remote.wl);
+    const plan = planWatchlistMerge(localWl.keys(), remoteWl, hh.knownWatchlist ?? []);
+    for (const it of plan.addLocal) {
+      await upsertUserTitle(it.mediaType, it.id, { title: it.title, posterPath: it.posterPath ?? null, year: it.year ?? null, watchlist: true });
+    }
+    for (const k of plan.removeLocal) {
+      const u = localWl.get(k);
+      if (u) await upsertUserTitle(u.mediaType, u.id, { title: u.title, watchlist: false });
+    }
+    for (const k of plan.pushRemote) {
+      const u = localWl.get(k);
+      if (u) await fb.put(cfg, `${base(hh.code)}/wl/${k}`, remoteWatchItem(u, hh.myName));
+    }
+    for (const k of plan.deleteRemote) await fb.del(cfg, `${base(hh.code)}/wl/${k}`);
+
+    await save({ knownWatchlist: plan.known, lastSync: new Date().toISOString(), lastError: null });
+    emitChange('profile');
+    emitChange('user');
+  } catch (e) {
+    await save({ lastError: (e as Error).message }).catch(() => {});
+    throw e;
+  } finally {
+    applying = false;
+  }
+}
+
+let started = false;
+
+/**
+ * Keep the household in step without anyone pressing anything: sync when the app opens, when it
+ * comes back to the front, and a few seconds after you rate, mark seen or change the watchlist.
+ */
+export function startHouseholdAutoSync(): void {
+  if (started || !syncAvailable()) return;
+  started = true;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let lastRun = 0;
+  const run = () => {
+    lastRun = Date.now();
+    syncHousehold().catch(() => {});
+  };
+  run();
+  AppState.addEventListener('change', (s) => {
+    if (s === 'active' && Date.now() - lastRun > 60_000) run();
+  });
+  onChange((topic) => {
+    if (topic !== 'user' || applying) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(run, 6000);
+  });
+}

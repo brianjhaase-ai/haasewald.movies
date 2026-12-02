@@ -38,7 +38,7 @@ export function parseCode(input: string): string | null {
   const s = input.trim();
   const fromLink = s.match(/[?&]code=([A-Za-z0-9-]+)/);
   if (fromLink) return parseCode(fromLink[1]);
-  const grouped = s.match(/\b([A-Za-z0-9]{4}(?:[- ][A-Za-z0-9]{4}){4})\b/);
+  const grouped = s.match(/\b([A-Za-z0-9]{4}(?:-[A-Za-z0-9]{4}){4})\b/);
   const raw = (grouped ? grouped[1] : s).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
   if (raw.length !== CODE_LENGTH) return null;
   for (const ch of raw) if (!CODE_ALPHABET.includes(ch)) return null;
@@ -175,4 +175,17 @@ export function planWatchlistMerge(local: Iterable<string>, remote: Map<string, 
   }
   plan.known = [...result].sort();
   return plan;
+}
+
+// ---------------- Family rating ----------------
+
+/**
+ * The family rating: the average of everyone's 1–10 ratings for a title (yours included).
+ * Thumbs and seen marks without a number don't count. Shown once at least two people have rated.
+ */
+export function familyRating(ratings: (number | null | undefined)[]): { avg: number; count: number } | null {
+  const nums = ratings.filter((r): r is number => typeof r === 'number' && r >= 1 && r <= 10);
+  if (nums.length < 2) return null;
+  const avg = Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 10) / 10;
+  return { avg, count: nums.length };
 }

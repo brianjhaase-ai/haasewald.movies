@@ -79,6 +79,7 @@ jobs:
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
           VERSION_CODE: ${{ steps.version.outputs.code }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
         run: npx expo prebuild --platform android --clean --no-install
 
       - name: Build release APK
@@ -86,6 +87,8 @@ jobs:
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
           VERSION_CODE: ${{ steps.version.outputs.code }}
+          # Household sync (Firebase). Not a password: the database rules and the household code protect the data.
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
         # arm64-v8a covers every Android phone sold in the last several years and keeps the APK small.
         # Retry once: dependency downloads from public repositories occasionally fail briefly.
         run: |
