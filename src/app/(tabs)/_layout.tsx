@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React from 'react';
+import { F } from '@/ui/fonts';
 import { C } from '@/ui/theme';
 
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
@@ -20,7 +21,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: C.accent,
         tabBarInactiveTintColor: C.muted,
         tabBarStyle: { backgroundColor: '#0D0D13', borderTopColor: C.border },
-        tabBarLabelStyle: { fontSize: 10.5, fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: 10.5, fontFamily: F.semibold },
         sceneStyle: { backgroundColor: C.bg },
       }}
     >

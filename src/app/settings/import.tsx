@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import type { ParsedImport } from '@/lib/importRatings';
 import { pickImportFile, runImport, type ImportResult } from '@/lib/importIo';
 import { Button, Card, SectionTitle } from '@/ui/components';

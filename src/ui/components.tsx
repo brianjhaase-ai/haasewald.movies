@@ -2,20 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import React from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-  type StyleProp,
-  type TextInputProps,
-  type ViewStyle,
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Switch, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { Text } from './Text';
 import { CLASS_SHORT } from '@/lib/availability';
 import { ApiError } from '@/lib/cache';
 import { imageUrl } from '@/lib/api/tmdb';
@@ -33,7 +21,7 @@ export function openTitle(mediaType: MediaType, id: number) {
 export function Poster({ path, width, style }: { path?: string | null; width: number; style?: StyleProp<ViewStyle> }) {
   const h = width * 1.5;
   return (
-    <View style={[{ width, height: h, borderRadius: 10, backgroundColor: C.card, overflow: 'hidden' }, style]}>
+    <View style={[styles.poster, { width, height: h }, style]}>
       {path ? (
         <Image source={{ uri: imageUrl(path, width > 150 ? 'w500' : 'w342') }} style={{ width, height: h }} contentFit="cover" transition={150} cachePolicy="disk" />
       ) : (
@@ -48,44 +36,79 @@ export function Poster({ path, width, style }: { path?: string | null; width: nu
 export function AvailabilityPill({ cls, compact }: { cls: AvailabilityClass; compact?: boolean }) {
   const color = AVAIL_COLOR[cls];
   return (
-    <View style={[styles.pill, { borderColor: color, backgroundColor: `${color}22` }]}>
+    <View style={[styles.pill, { backgroundColor: `${color}1F` }]}>
       <View style={[styles.dot, { backgroundColor: color }]} />
       {!compact && <Text style={[styles.pillText, { color }]}>{CLASS_SHORT[cls]}</Text>}
     </View>
   );
 }
 
-export function ScoreBadge({ score }: { score: number }) {
+/** Personal match score, shown as "86% match". */
+export function ScoreBadge({ score, compact }: { score: number; compact?: boolean }) {
   const color = score >= 70 ? C.ok : score >= 50 ? C.accent : C.muted;
   return (
-    <View style={[styles.score, { borderColor: color }]}>
-      <Text style={[styles.scoreText, { color }]}>{score}</Text>
+    <View style={[styles.score, { backgroundColor: `${color}1A` }]} accessibilityLabel={`${score} percent match`}>
+      <Text style={[styles.scoreText, { color }]}>
+        {score}%{compact ? '' : <Text style={[styles.scoreLabel, { color }]}> match</Text>}
+      </Text>
     </View>
   );
 }
 
-export function TitleCard({ t, width = 128, showScore = true }: { t: ScoredTitle; width?: number; showScore?: boolean }) {
+/**
+ * Where to watch, at a glance: the service's logo and name when it's yours ("HBO Max"),
+ * otherwise what kind of option it is ("Free with ads · Pluto TV", "Rent").
+ */
+export function ProviderBadge({ t, compact }: { t: ScoredTitle; compact?: boolean }) {
+  const a = t.availability;
+  const top = a.offers[0];
+  const color = AVAIL_COLOR[a.best];
+  const name = top ? (top.displayName ?? top.providerName).replace(/\s+with\s+ads$/i, '').trim() : '';
+  const label =
+    a.best === 'included'
+      ? name
+      : a.best === 'free_ads'
+        ? `Free · ${name}`
+        : a.best === 'channel'
+          ? `Add-on · ${name}`
+          : a.best === 'not_subscribed'
+            ? `Not on yours`
+            : a.best === 'rent' || a.best === 'buy'
+              ? CLASS_SHORT[a.best]
+              : 'Not streaming';
+  const logo = top?.displayLogo ?? top?.logoPath;
+  return (
+    <View style={styles.providerBadge}>
+      {logo && (a.best === 'included' || a.best === 'free_ads' || a.best === 'channel') ? (
+        <Image source={{ uri: imageUrl(logo, 'w92') }} style={styles.providerLogo} />
+      ) : (
+        <View style={[styles.dot, { backgroundColor: color, marginRight: 2 }]} />
+      )}
+      <Text style={[styles.providerText, { color: a.best === 'included' ? C.text : color }, compact && { fontSize: 12 }]} numberOfLines={1}>
+        {label}
+      </Text>
+      {a.best === 'included' && !compact ? <Ionicons name="checkmark-circle" size={13} color={C.ok} style={{ marginLeft: 4 }} /> : null}
+    </View>
+  );
+}
+
+export function TitleCard({ t, width = 128 }: { t: ScoredTitle; width?: number; showScore?: boolean }) {
   const d = t.detail;
   return (
-    <Pressable onPress={() => openTitle(d.mediaType, d.id)} style={({ pressed }) => [{ width, opacity: pressed ? 0.7 : 1 }]}>
+    <Pressable onPress={() => openTitle(d.mediaType, d.id)} style={({ pressed }) => [{ width, opacity: pressed ? 0.75 : 1 }]}>
       <View>
         <Poster path={d.posterPath} width={width} />
-        {showScore && (
-          <View style={{ position: 'absolute', top: 6, right: 6 }}>
-            <ScoreBadge score={t.breakdown.score} />
-          </View>
-        )}
-        <View style={{ position: 'absolute', bottom: 6, left: 6 }}>
-          <AvailabilityPill cls={t.availability.best} compact={width < 110} />
-        </View>
         {isSeen(t.user) && <SeenMark />}
       </View>
       <Text numberOfLines={2} style={styles.cardTitle}>
         {d.title}
       </Text>
-      <Text style={styles.cardMeta} numberOfLines={1}>
-        {[d.year, d.mediaType === 'tv' ? 'TV' : d.runtime ? `${d.runtime}m` : null].filter(Boolean).join(' · ')}
-        {t.availability.includedProviders[0] ? ` · ${t.availability.includedProviders[0]}` : ''}
+      <View style={{ marginTop: 4 }}>
+        <ProviderBadge t={t} compact />
+      </View>
+      <Text style={[styles.cardMeta, { color: t.breakdown.score >= 70 ? C.ok : t.breakdown.score >= 50 ? C.accent : C.muted }]}>
+        {t.breakdown.score}% match
+        <Text style={styles.cardMeta}>{d.year ? `  ·  ${d.year}` : ''}</Text>
       </Text>
     </Pressable>
   );
@@ -93,7 +116,7 @@ export function TitleCard({ t, width = 128, showScore = true }: { t: ScoredTitle
 
 export function TitleRow({ title, subtitle, items, onMore }: { title: string; subtitle?: string; items: ScoredTitle[]; onMore?: () => void }) {
   return (
-    <View style={{ marginBottom: 26 }}>
+    <View style={{ marginBottom: 30 }}>
       <View style={styles.rowHeader}>
         <View style={{ flex: 1 }}>
           <Text style={T.h2}>{title}</Text>
@@ -110,7 +133,7 @@ export function TitleRow({ title, subtitle, items, onMore }: { title: string; su
         data={items}
         keyExtractor={(t) => t.key}
         renderItem={({ item }) => <TitleCard t={item} />}
-        ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
+        ItemSeparatorComponent={() => <View style={{ width: 14 }} />}
         contentContainerStyle={{ paddingHorizontal: S.pad }}
         showsHorizontalScrollIndicator={false}
       />
@@ -118,12 +141,11 @@ export function TitleRow({ title, subtitle, items, onMore }: { title: string; su
   );
 }
 
-/** Full-width list row for search results / watchlist. */
 /** Small "seen" eye on a poster. */
 export function SeenMark() {
   return (
     <View style={styles.seenMark}>
-      <Ionicons name="eye" size={13} color="#09090D" />
+      <Ionicons name="eye" size={12} color="#09090D" />
     </View>
   );
 }
@@ -153,45 +175,41 @@ export function SeenButton({ t }: { t: ScoredTitle }) {
   };
   return (
     <Pressable onPress={toggle} disabled={busy} hitSlop={8} style={({ pressed }) => [styles.seenButton, seen && styles.seenButtonOn, pressed && { opacity: 0.6 }]}>
-      <Ionicons name={seen ? 'eye' : 'eye-outline'} size={15} color={seen ? C.ok : C.textDim} />
+      <Ionicons name={seen ? 'eye' : 'eye-outline'} size={14} color={seen ? C.ok : C.textDim} />
       <Text style={[styles.seenButtonText, seen && { color: C.ok }]}>{seen ? 'Seen' : 'Seen it?'}</Text>
     </Pressable>
   );
 }
 
+/** Full-width list row for search results / watchlist. */
 export function TitleListItem({ t, right, footer }: { t: ScoredTitle; right?: React.ReactNode; footer?: React.ReactNode }) {
   const d = t.detail;
   return (
     <Pressable onPress={() => openTitle(d.mediaType, d.id)} style={({ pressed }) => [styles.listItem, pressed && { backgroundColor: C.cardHi }]}>
-      <View>
-        <Poster path={d.posterPath} width={70} />
-        <View style={{ marginTop: 8, alignItems: 'center' }}>
+      <View style={{ alignItems: 'center' }}>
+        <Poster path={d.posterPath} width={76} />
+        <View style={{ marginTop: 8 }}>
           <SeenButton t={t} />
         </View>
       </View>
-      <View style={{ flex: 1, marginLeft: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-          <Text style={[T.h3, { flex: 1 }]} numberOfLines={2}>
-            {d.title}
-          </Text>
-          <ScoreBadge score={t.breakdown.score} />
-        </View>
-        <Text style={[T.small, { marginTop: 2 }]} numberOfLines={1}>
-          {[d.year, d.mediaType === 'tv' ? 'TV series' : d.runtime ? `${d.runtime} min` : null, d.genres.slice(0, 2).map((g) => g.name).join(', ')]
-            .filter(Boolean)
-            .join(' · ')}
+      <View style={{ flex: 1, marginLeft: 14 }}>
+        <Text style={[T.h3, { fontSize: 16.5 }]} numberOfLines={2}>
+          {d.title}
         </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6, flexWrap: 'wrap', gap: 6 }}>
-          <AvailabilityPill cls={t.availability.best} />
-          {t.availability.includedProviders.length > 0 && (
-            <Text style={[T.small, { color: C.ok }]} numberOfLines={1}>
-              {t.availability.includedProviders.slice(0, 2).join(', ')}
-            </Text>
-          )}
+        <Text style={[T.small, { marginTop: 3 }]} numberOfLines={1}>
+          {[d.year, d.mediaType === 'tv' ? 'Series' : d.runtime ? `${d.runtime} min` : null, d.genres.slice(0, 2).map((g) => g.name).join(', ')]
+            .filter(Boolean)
+            .join('  ·  ')}
+        </Text>
+        <View style={{ marginTop: 8 }}>
+          <ProviderBadge t={t} />
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
+          <ScoreBadge score={t.breakdown.score} />
           <RatingsInline t={t} />
         </View>
         {t.explanation[0] ? (
-          <Text style={[T.small, { marginTop: 6, color: C.textDim }]} numberOfLines={2}>
+          <Text style={[T.small, { marginTop: 8, color: C.textDim, lineHeight: 18 }]} numberOfLines={2}>
             {t.explanation[0]}
           </Text>
         ) : null}
@@ -377,25 +395,30 @@ export function Notes({ notes }: { notes: string[] }) {
 
 const styles = StyleSheet.create({
   posterFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  seenMark: { position: 'absolute', top: 6, left: 6, backgroundColor: C.ok, borderRadius: 10, paddingHorizontal: 5, paddingVertical: 3 },
+  seenMark: { position: 'absolute', top: 6, left: 6, backgroundColor: C.ok, borderRadius: 10, padding: 4 },
   seenButton: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: C.border, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 4, backgroundColor: C.card },
   seenButtonOn: { borderColor: C.ok, backgroundColor: `${C.ok}1F` },
   seenButtonText: { color: C.textDim, fontSize: 11, fontWeight: '700', marginLeft: 3 },
-  pill: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2.5, alignSelf: 'flex-start' },
+  poster: { borderRadius: 8, backgroundColor: C.card, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF1A' },
+  pill: { flexDirection: 'row', alignItems: 'center', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
+  providerBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%' },
+  providerLogo: { width: 18, height: 18, borderRadius: 4 },
+  providerText: { fontSize: 13, fontWeight: '600', flexShrink: 1 },
+  scoreLabel: { fontSize: 11, fontWeight: '500' },
   dot: { width: 7, height: 7, borderRadius: 4 },
   pillText: { fontSize: 11, fontWeight: '700', marginLeft: 5 },
-  score: { minWidth: 32, height: 26, borderRadius: 8, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000000AA', paddingHorizontal: 4 },
+  score: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
   scoreText: { fontSize: 12, fontWeight: '800' },
-  cardTitle: { color: C.text, fontSize: 13.5, fontWeight: '600', marginTop: 8 },
-  cardMeta: { color: C.muted, fontSize: 12, marginTop: 2 },
+  cardTitle: { color: C.text, fontSize: 13.5, fontWeight: '600', marginTop: 9, lineHeight: 18 },
+  cardMeta: { color: C.muted, fontSize: 11.5, fontWeight: '600', marginTop: 3 },
   rowHeader: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: S.pad, marginBottom: 12 },
-  listItem: { flexDirection: 'row', padding: 12, marginHorizontal: S.pad, marginBottom: 10, backgroundColor: C.surface, borderRadius: S.radius, borderWidth: 1, borderColor: C.border },
+  listItem: { flexDirection: 'row', padding: 12, marginHorizontal: S.pad, marginBottom: 10, backgroundColor: C.surface, borderRadius: 16 },
   chip: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface },
   chipText: { color: C.textDim, fontSize: 13, fontWeight: '600' },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 12 },
   iconButton: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10, minWidth: 56, backgroundColor: C.surface },
   iconLabel: { fontSize: 11, fontWeight: '600', marginTop: 3 },
-  card: { backgroundColor: C.surface, borderRadius: S.radius, padding: 14, borderWidth: 1, borderColor: C.border },
+  card: { backgroundColor: C.surface, borderRadius: 16, padding: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF14' },
   toggleRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.border },
   input: { backgroundColor: C.card, color: C.text, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, fontSize: 15, borderWidth: 1, borderColor: C.border },
   stepper: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border },

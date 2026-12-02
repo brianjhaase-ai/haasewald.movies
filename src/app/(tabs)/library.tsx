@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAllUserTitles, getHistory, type HistoryEntry } from '@/lib/db/repo';
 import { ASPECT_BY_KEY } from '@/lib/recommend/features';
@@ -64,7 +65,7 @@ export default function Library() {
       <Text style={[T.h1, { paddingHorizontal: S.pad }]}>Seen</Text>
       {stats && (
         <Text style={[T.small, { paddingHorizontal: S.pad, marginTop: 4 }]}>
-          {stats.seen} seen · {stats.rated} rated · average rating {stats.avg}/10 · your Watchlist holds what you haven’t seen yet
+          {stats.seen} seen · {stats.rated} rated · average {stats.avg}/10
         </Text>
       )}
       {tab !== 'history' && (
@@ -106,11 +107,11 @@ export default function Library() {
 
 function UserRow({ u }: { u: UserTitle }) {
   return (
-    <Pressable onPress={() => openTitle(u.mediaType, u.id)} style={({ pressed }) => ({ flexDirection: 'row', marginHorizontal: S.pad, marginBottom: 10, padding: 10, backgroundColor: pressed ? C.cardHi : C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border })}>
+    <Pressable onPress={() => openTitle(u.mediaType, u.id)} style={({ pressed }) => ({ flexDirection: 'row', marginHorizontal: S.pad, marginBottom: 10, padding: 12, backgroundColor: pressed ? C.cardHi : C.surface, borderRadius: 16 })}>
       <Poster path={u.posterPath} width={52} />
       <View style={{ flex: 1, marginLeft: 12 }}>
         <Text style={T.h3} numberOfLines={1}>{u.title}</Text>
-        <Text style={T.small}>{[u.year, u.mediaType === 'tv' ? 'TV' : 'Movie', u.watchedAt ? `watched ${u.watchedAt.slice(0, 10)}` : null].filter(Boolean).join(' · ')}</Text>
+        <Text style={T.small}>{[u.year, u.mediaType === 'tv' ? 'Series' : 'Movie', u.watchedAt ? `seen ${new Date(u.watchedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}` : null].filter(Boolean).join(' · ')}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
           {u.rating ? <Text style={{ color: C.accent, fontWeight: '800' }}>★ {u.rating}/10</Text> : null}
           {u.thumb === 1 && <Ionicons name="thumbs-up" size={14} color={C.ok} />}

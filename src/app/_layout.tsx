@@ -1,13 +1,16 @@
+import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider, router, useRootNavigationState } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getDb, pruneCache } from '@/lib/db';
 import { getSettings } from '@/lib/db/repo';
 import { backfillFeatures } from '@/lib/engine';
 import { getSecret } from '@/lib/secrets';
+import { F, FONT_FILES } from '@/ui/fonts';
 import { C, T } from '@/ui/theme';
 import { UpdatePrompt } from '@/ui/UpdatePrompt';
 
@@ -24,6 +27,8 @@ export default function RootLayout() {
   const setupShown = useRef(false);
   const [fatal, setFatal] = useState<string | null>(null);
   const navState = useRootNavigationState();
+  const [fontsLoaded, fontError] = useFonts(FONT_FILES);
+  const fontsReady = fontsLoaded || !!fontError; // never block the app on fonts
 
   // Navigate only once the root navigator is mounted.
   useEffect(() => {
@@ -62,7 +67,7 @@ export default function RootLayout() {
       </View>
     );
   }
-  if (!ready) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
+  if (!ready || !fontsReady) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
 
   return (
     <SafeAreaProvider>
@@ -73,7 +78,7 @@ export default function RootLayout() {
           screenOptions={{
             headerStyle: { backgroundColor: C.bg },
             headerTintColor: C.text,
-            headerTitleStyle: { fontWeight: '700' },
+            headerTitleStyle: { fontFamily: F.bold },
             contentStyle: { backgroundColor: C.bg },
             headerShadowVisible: false,
           }}

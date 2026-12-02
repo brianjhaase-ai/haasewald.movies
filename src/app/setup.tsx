@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { getSubscriptions, updateSettings } from '@/lib/db/repo';
 import { getSecret } from '@/lib/secrets';
 import { Button } from '@/ui/components';
@@ -21,8 +22,8 @@ export default function Setup() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: S.pad, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-      <Text style={{ color: C.accent, fontWeight: '900', fontSize: 16, letterSpacing: 3 }}>
-        DOUBLE <Text style={{ color: C.text, fontWeight: '300' }}>FEATURE</Text>
+      <Text style={[T.brand, { fontSize: 26 }]}>
+        Double <Text style={[T.brand, { fontSize: 26, color: C.text }]}>Feature</Text>
       </Text>
       {step === 1 ? (
         <>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, ScrollView, Text } from 'react-native';
+import { Alert, ScrollView } from 'react-native';
+import { Text } from '@/ui/Text';
 import { exportBackupAndShare, pickAndRestore } from '@/lib/backupIo';
 import { backfillFeatures } from '@/lib/engine';
 import { Button, Card, SectionTitle } from '@/ui/components';

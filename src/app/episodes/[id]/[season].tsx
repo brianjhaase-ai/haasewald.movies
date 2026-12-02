@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { getEpisodesSeen, getSettings, setEpisodesSeen } from '@/lib/db/repo';
 import { epLabel, showProgress } from '@/lib/episodes';
 import { tmdb } from '@/lib/services';

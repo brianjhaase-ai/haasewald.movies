@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
+import { Text } from './Text';
 import { testAnthropicKey } from '@/lib/ai/assistant';
 import { getSettings } from '@/lib/db/repo';
 import { SECRET_INFO, getSecret, maskSecret, setSecret, type SecretName } from '@/lib/secrets';

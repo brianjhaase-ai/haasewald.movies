@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { upsertUserTitle } from '@/lib/db/repo';
 import { loadCtx, rememberFeatures } from '@/lib/engine';
 import { tmdb } from '@/lib/services';

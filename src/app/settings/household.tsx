@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { addPerson, getPeople, getPersonRatings, removePerson, renamePerson } from '@/lib/db/repo';
 import { Button, Card, Input, SectionTitle } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';

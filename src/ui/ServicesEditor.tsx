@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from './Text';
 import { imageUrl } from '@/lib/api/tmdb';
 import { getSettings, getSubscriptions, setSubscribed, updateSettings } from '@/lib/db/repo';
 import { POPULAR_FAMILIES, displayServiceName, familyKey, isChannelProvider, isUsualService } from '@/lib/providers';

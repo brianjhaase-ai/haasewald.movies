@@ -3,12 +3,13 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { imageUrl } from '@/lib/api/tmdb';
 import { getPeople } from '@/lib/db/repo';
 import { buildHome, loadCtx, type ForWhom } from '@/lib/engine';
-import { AvailabilityPill, Button, Card, Chip, Empty, ErrorBox, Loading, Notes, ScoreBadge, SeenSegment, TitleRow, openTitle, type SeenMode } from '@/ui/components';
+import { Button, Card, Chip, ProviderBadge, Empty, ErrorBox, Loading, Notes, ScoreBadge, SeenSegment, TitleRow, openTitle, type SeenMode } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
 
@@ -41,38 +42,32 @@ export default function Home() {
     >
       {hero ? (
         <Pressable onPress={() => openTitle(hero.detail.mediaType, hero.detail.id)}>
-          <View style={{ height: width * 1.05 }}>
+          <View style={{ height: width * 1.0 }}>
             <Image source={{ uri: imageUrl(hero.detail.backdropPath ?? hero.detail.posterPath, 'w1280') }} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" transition={250} />
             <LinearGradient colors={['#09090D00', '#09090D66', '#09090DEE', C.bg]} locations={[0, 0.45, 0.82, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
             <View style={{ position: 'absolute', top: insets.top + 12, left: S.pad, right: S.pad, flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={{ color: C.accent, fontWeight: '900', fontSize: 15, letterSpacing: 3 }}>DOUBLE</Text>
-              <Text style={{ color: C.text, fontWeight: '300', fontSize: 15, letterSpacing: 3, marginLeft: 6 }}>FEATURE</Text>
+              <Wordmark />
             </View>
             <View style={{ position: 'absolute', bottom: 18, left: S.pad, right: S.pad }}>
-              <Text style={T.label}>Top pick for you</Text>
+              <Text style={[T.label, { color: C.accent }]}>Top pick for you</Text>
               <Text style={[T.display, { marginTop: 6 }]} numberOfLines={2}>
                 {hero.detail.title}
               </Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
+              <Text style={[T.small, { marginTop: 4, color: C.textDim }]}>
+                {[hero.detail.year, hero.detail.mediaType === 'tv' ? 'Series' : hero.detail.runtime ? `${hero.detail.runtime} min` : null, hero.detail.genres.slice(0, 2).map((g) => g.name).join(' / ')]
+                  .filter(Boolean)
+                  .join('  ·  ')}
+              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
+                <ProviderBadge t={hero} />
                 <ScoreBadge score={hero.breakdown.score} />
-                <AvailabilityPill cls={hero.availability.best} />
-                <Text style={T.small}>
-                  {[hero.detail.year, hero.detail.genres.slice(0, 2).map((g) => g.name).join(' / ')].filter(Boolean).join(' · ')}
-                </Text>
               </View>
-              {hero.explanation[0] ? (
-                <Text style={[T.body, { marginTop: 8 }]} numberOfLines={2}>
-                  {hero.explanation[0]}
-                </Text>
-              ) : null}
             </View>
           </View>
         </Pressable>
       ) : (
         <View style={{ paddingTop: insets.top + 16, paddingHorizontal: S.pad, paddingBottom: 8 }}>
-          <Text style={{ color: C.accent, fontWeight: '900', fontSize: 15, letterSpacing: 3 }}>
-            DOUBLE <Text style={{ color: C.text, fontWeight: '300' }}>FEATURE</Text>
-          </Text>
+          <Wordmark />
         </View>
       )}
 
@@ -134,5 +129,14 @@ export default function Home() {
         Data: TMDB · Streaming availability: JustWatch{ctx?.hasOmdb ? ' · IMDb ratings via OMDb' : ''}
       </Text>
     </ScrollView>
+  );
+}
+
+/** "Double Feature" wordmark in the display serif. */
+function Wordmark() {
+  return (
+    <Text style={T.brand}>
+      Double <Text style={[T.brand, { color: C.text }]}>Feature</Text>
+    </Text>
   );
 }

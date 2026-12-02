@@ -46,3 +46,4 @@ example
 dist/
 *.apk
 signing-secrets.txt
+dist-preview/

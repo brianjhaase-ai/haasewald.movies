@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
+import { Text } from './Text';
 import { CLASS_LABEL, offerName } from '@/lib/availability';
 import { imageUrl } from '@/lib/api/tmdb';
 import { providerSearchLink } from '@/lib/providers';

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Modal, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Modal, ScrollView, View } from 'react-native';
+import { Text } from './Text';
 import type { UpdateInfo } from '@/lib/updates';
 import { checkNow, currentVersion, downloadAndInstall } from '@/lib/updatesIo';
 import { Button } from './components';

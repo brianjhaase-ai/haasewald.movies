@@ -1,5 +1,6 @@
 import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { getSettings, updateSettings } from '@/lib/db/repo';
 import { DEFAULT_WEIGHTS, WEIGHT_LABELS, type ScoreWeights } from '@/lib/recommend/score';
 import { Button, Loading, Stepper } from '@/ui/components';

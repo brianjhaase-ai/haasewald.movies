@@ -13,7 +13,9 @@ const BASE = 'https://api.themoviedb.org/3';
 export const IMG = 'https://image.tmdb.org/t/p';
 
 export function imageUrl(path: string | null | undefined, size: 'w92' | 'w185' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original' = 'w342') {
-  return path ? `${IMG}/${size}${path}` : undefined;
+  if (!path) return undefined;
+  // Full URLs pass through (used by the design preview's stand-in images).
+  return /^https?:/.test(path) ? path : `${IMG}/${size}${path}`;
 }
 
 export interface Episode {

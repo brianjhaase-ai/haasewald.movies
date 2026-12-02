@@ -265,7 +265,8 @@ describe('key flows', () => {
     const Watchlist = require('@/app/(tabs)/watchlist').default;
     await render(<Watchlist />);
     await waitFor(() => expect(screen.getByText('Free Movie')).toBeTruthy());
-    expect(screen.getAllByText('Included').length).toBeGreaterThan(0);
+    // Free Tubi title counts as yours: shown by service name with a match score.
+    expect(screen.getAllByText(/^(AMC\+|Tubi TV)$/).length).toBeGreaterThan(0);
   });
 
   test('assistant answers without AI using real titles', async () => {

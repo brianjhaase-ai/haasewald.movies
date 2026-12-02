@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { analyzeProfile, type ProfileAnalysis } from '@/lib/ai/assistant';
 import { setOverride } from '@/lib/db/repo';
 import { loadCtx } from '@/lib/engine';

@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React from 'react';
-import { Pressable, ScrollView, Text, View , Alert } from 'react-native';
+import { Pressable, ScrollView, View, Alert } from 'react-native';
+import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AI_MODELS, getSettings, getSubscriptions, updateSettings } from '@/lib/db/repo';
 import { clearCache } from '@/lib/db';

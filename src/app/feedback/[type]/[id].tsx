@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/ui/Text';
 import { getPeople, getPersonRatings, getSettings, getUserTitle, setPersonRating, upsertUserTitle, type Person } from '@/lib/db/repo';
 import { rememberFeatures } from '@/lib/engine';
 import { ASPECTS, ASPECT_BY_KEY, suggestTags } from '@/lib/recommend/features';

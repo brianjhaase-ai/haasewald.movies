@@ -147,7 +147,8 @@ export function describeCriteria(c: SearchCriteria, genreName: (id: number) => s
   if (c.onlyWatchlist) parts.push('watchlist');
   if (c.onlyFavorites) parts.push('favorites');
   if (c.recentDays) parts.push(`last ${c.recentDays} days`);
-  if (c.watched === 'unwatched') parts.push('unwatched');
+  if (c.watched === 'unwatched') parts.push('not seen');
+  if (c.watched === 'watched') parts.push('seen');
   if (c.anyAvailability) parts.push('any availability');
   return parts.join(' · ') || 'All titles';
 }

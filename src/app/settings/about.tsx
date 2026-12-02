@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import React, { useState } from 'react';
-import { Linking, Pressable, ScrollView, Text } from 'react-native';
+import { Linking, Pressable, ScrollView } from 'react-native';
+import { Text } from '@/ui/Text';
 import type { UpdateInfo } from '@/lib/updates';
 import { checkNow, currentVersion, downloadAndInstall } from '@/lib/updatesIo';
 import { Button, Card, SectionTitle } from '@/ui/components';

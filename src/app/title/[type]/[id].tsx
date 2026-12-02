@@ -3,7 +3,8 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Linking, Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Text } from '@/ui/Text';
 import { imageUrl } from '@/lib/api/tmdb';
 import { upsertUserTitle, type UserTitlePatch } from '@/lib/db/repo';
 import { getEpisodesSeen } from '@/lib/db/repo';
@@ -15,7 +16,7 @@ import { WEIGHT_LABELS, type ScoreWeights } from '@/lib/recommend/score';
 import { streamingAvailability, tmdb } from '@/lib/services';
 import type { MediaType } from '@/lib/types';
 import { AvailabilityPanel } from '@/ui/AvailabilityPanel';
-import { AvailabilityPill, Card, ErrorBox, IconButton, Loading, ScoreBadge, SectionTitle, TitleRow } from '@/ui/components';
+import { Card, ErrorBox, Loading, ProviderBadge, ScoreBadge, SectionTitle, TitleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
 
@@ -91,18 +92,13 @@ export default function TitleScreen() {
                 d.certification,
               ]
                 .filter(Boolean)
-                .join(' · ')}
+                .join('  ·  ')}
             </Text>
             <Text style={[T.small, { color: C.textDim }]} numberOfLines={1}>
-              {d.genres.map((g) => g.name).join(' · ')}
+              {d.genres.map((g) => g.name).join('  ·  ')}
             </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-              <AvailabilityPill cls={b.availability.best} />
-              {b.availability.includedProviders.length ? (
-                <Text style={[T.small, { color: C.ok, fontWeight: '700' }]} numberOfLines={1}>
-                  {b.availability.includedProviders.slice(0, 2).join(', ')}
-                </Text>
-              ) : null}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+              <ProviderBadge t={t} />
               <ScoreBadge score={t.breakdown.score} />
             </View>
           </View>
@@ -110,24 +106,24 @@ export default function TitleScreen() {
         </View>
       </View>
 
-      {/* Your actions */}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: S.pad, marginTop: 14, gap: 6 }}>
-        <IconButton icon={u?.watchlist ? 'bookmark' : 'bookmark-outline'} label="Watchlist" active={!!u?.watchlist} onPress={() => patch({ watchlist: !u?.watchlist })} />
-        <IconButton icon={u?.thumb === 1 ? 'thumbs-up' : 'thumbs-up-outline'} label="Like" active={u?.thumb === 1} color={C.ok} onPress={() => patch({ thumb: u?.thumb === 1 ? 0 : 1 })} />
-        <IconButton icon={u?.thumb === -1 ? 'thumbs-down' : 'thumbs-down-outline'} label="Dislike" active={u?.thumb === -1} color={C.danger} onPress={() => patch({ thumb: u?.thumb === -1 ? 0 : -1 })} />
-        <IconButton icon={u?.favorite ? 'heart' : 'heart-outline'} label="Favorite" active={!!u?.favorite} color={C.danger} onPress={() => patch({ favorite: !u?.favorite })} />
-      </View>
-      <View style={{ flexDirection: 'row', paddingHorizontal: S.pad, marginTop: 8, gap: 8 }}>
+      {/* Your actions: rate first, then five equal buttons */}
+      <View style={{ paddingHorizontal: S.pad, marginTop: 16 }}>
         <Pressable
           onPress={() => router.push({ pathname: '/feedback/[type]/[id]', params: { type: d.mediaType, id: String(d.id) } })}
-          style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent, borderRadius: 12, paddingVertical: 12, opacity: pressed ? 0.8 : 1 })}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent, borderRadius: 14, paddingVertical: 14, opacity: pressed ? 0.85 : 1 })}
         >
           <Ionicons name="star" size={18} color="#1A1407" />
-          <Text style={{ color: '#1A1407', fontWeight: '800', marginLeft: 6 }}>
-            {u?.rating ? `Your rating: ${u.rating}/10` : 'Rate & give feedback'}
+          <Text style={{ color: '#1A1407', fontWeight: '800', marginLeft: 8, fontSize: 15.5 }}>
+            {u?.rating ? `Your rating: ${u.rating}/10` : 'Rate it'}
           </Text>
         </Pressable>
-        <IconButton icon={u?.notInterested ? 'ban' : 'ban-outline'} label="Not for me" active={!!u?.notInterested} color={C.warn} onPress={() => patch({ notInterested: !u?.notInterested })} />
+        <View style={{ flexDirection: 'row', marginTop: 10, gap: 8 }}>
+          <ActionButton icon={u?.watchlist ? 'bookmark' : 'bookmark-outline'} label="Watchlist" active={!!u?.watchlist} color={C.accent} onPress={() => patch({ watchlist: !u?.watchlist })} />
+          <ActionButton icon={u?.thumb === 1 ? 'thumbs-up' : 'thumbs-up-outline'} label="Like" active={u?.thumb === 1} color={C.ok} onPress={() => patch({ thumb: u?.thumb === 1 ? 0 : 1 })} />
+          <ActionButton icon={u?.thumb === -1 ? 'thumbs-down' : 'thumbs-down-outline'} label="Dislike" active={u?.thumb === -1} color={C.danger} onPress={() => patch({ thumb: u?.thumb === -1 ? 0 : -1 })} />
+          <ActionButton icon={u?.favorite ? 'heart' : 'heart-outline'} label="Favorite" active={!!u?.favorite} color={C.danger} onPress={() => patch({ favorite: !u?.favorite })} />
+          <ActionButton icon={u?.notInterested ? 'ban' : 'ban-outline'} label="Not for me" active={!!u?.notInterested} color={C.warn} onPress={() => patch({ notInterested: !u?.notInterested })} />
+        </View>
       </View>
       {d.mediaType === 'tv' && d.seasons?.length
         ? (() => {
@@ -338,6 +334,31 @@ function SeenToggle({ seen, rating, onChange }: { seen: boolean; rating: number 
     >
       <Ionicons name={seen ? 'checkmark' : 'eye-outline'} size={28} color={seen ? '#09090D' : '#fff'} />
       <Text style={{ color: seen ? '#09090D' : '#fff', fontSize: 10, fontWeight: '800', marginTop: -2 }}>{seen ? 'SEEN' : 'SEEN IT?'}</Text>
+    </Pressable>
+  );
+}
+
+/** Equal-width action button (icon over label). */
+function ActionButton({ icon, label, active, color, onPress }: { icon: IconName; label: string; active: boolean; color: string; onPress: () => void }) {
+  const c = active ? color : C.textDim;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      style={({ pressed }) => ({
+        flex: 1,
+        alignItems: 'center',
+        paddingVertical: 10,
+        borderRadius: 12,
+        backgroundColor: active ? `${color}1F` : C.surface,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <Ionicons name={icon} size={21} color={c} />
+      <Text style={{ color: c, fontSize: 10.5, fontWeight: '600', marginTop: 4 }} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
