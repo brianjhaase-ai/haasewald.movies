@@ -88,6 +88,7 @@ export default function RootLayout() {
           <Stack.Screen name="settings/weights" options={{ title: 'Recommendation Weights' }} />
           <Stack.Screen name="settings/backup" options={{ title: 'Backup & Restore' }} />
           <Stack.Screen name="settings/about" options={{ title: 'About & Data Sources' }} />
+          <Stack.Screen name="pick" options={{ title: 'Pick for Tonight' }} />
           <Stack.Screen name="quickrate" options={{ title: 'Mark What You’ve Seen' }} />
         </Stack>
       </ThemeProvider>

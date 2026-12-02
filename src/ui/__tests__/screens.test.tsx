@@ -167,6 +167,8 @@ function resetRepo(kind: 'full' | 'empty') {
         : [],
     features: new Map(),
   };
+  // Drop the app's in-memory caches so each test starts from this data.
+  jest.requireActual('@/lib/events').emitChange('restore');
 }
 
 async function settle() {
@@ -192,6 +194,7 @@ const SCREENS: [string, () => React.ComponentType, Record<string, string>][] = [
   ['About', () => require('@/app/settings/about').default, {}],
   ['Setup', () => require('@/app/setup').default, {}],
   ['QuickRate', () => require('@/app/quickrate').default, {}],
+  ['Pick', () => require('@/app/pick').default, {}],
 ];
 
 jest.setTimeout(20000);
@@ -322,6 +325,20 @@ describe('key flows', () => {
     expect(screen.getByText('Both')).toBeTruthy();
     await fireEvent.press(screen.getByText('Seen'));
     await waitFor(() => expect(screen.getAllByText('Sicario').length).toBeGreaterThan(0));
+  });
+
+  test('Quick pick: Not tonight moves on, Save adds to the watchlist', async () => {
+    // Two eligible titles: Wind River (AMC+) and Free Movie (Tubi, taken off the watchlist here).
+    (global as any).__repo.users = (global as any).__repo.users.filter((u: any) => u.id !== 3);
+    jest.requireActual('@/lib/events').emitChange('restore');
+    const Pick = require('@/app/pick').default;
+    await render(<Pick />);
+    await waitFor(() => expect(screen.getByText(/1 of/)).toBeTruthy());
+    await fireEvent.press(screen.getByText('Not tonight'));
+    await waitFor(() => expect(screen.getByText(/2 of/)).toBeTruthy());
+    await fireEvent.press(screen.getByText('Save'));
+    await waitFor(() => expect(screen.getByText(/to your Watchlist/)).toBeTruthy());
+    expect((global as any).__repo.users.some((u: any) => u.skipped)).toBe(true);
   });
 });
 

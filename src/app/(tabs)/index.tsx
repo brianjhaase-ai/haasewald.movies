@@ -93,6 +93,16 @@ export default function Home() {
         </Pressable>
       )}
 
+      <Pressable onPress={() => router.push('/pick')}>
+        <Card style={{ marginHorizontal: S.pad, marginBottom: 14, flexDirection: 'row', alignItems: 'center', borderColor: `${C.accent}88` }}>
+          <Ionicons name="shuffle" size={26} color={C.accent} />
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={T.h3}>Pick Something for Tonight</Text>
+            <Text style={T.small}>Your best unseen matches, one at a time</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={C.muted} />
+        </Card>
+      </Pressable>
       <SeenSegment value={seen} onChange={setSeen} style={{ marginHorizontal: S.pad, marginBottom: 18 }} />
       {home.loading && <Loading label="Finding things you can watch…" />}
       {home.error && <ErrorBox error={home.error} onRetry={home.reload} />}
