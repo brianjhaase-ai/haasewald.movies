@@ -69,7 +69,7 @@ export default function Watchlist() {
             t={item}
             footer={
               <View style={{ flexDirection: 'row', gap: 16, marginTop: 8 }}>
-                <Action icon="checkmark-done-outline" label="Watched" onPress={() => router.push({ pathname: '/feedback/[type]/[id]', params: { type: item.detail.mediaType, id: String(item.detail.id) } })} />
+                <Action icon="star-outline" label="Rate it" onPress={() => router.push({ pathname: '/feedback/[type]/[id]', params: { type: item.detail.mediaType, id: String(item.detail.id) } })} />
                 <Action icon="trash-outline" label="Remove" onPress={() => upsertUserTitle(item.detail.mediaType, item.detail.id, { title: item.detail.title, watchlist: false })} />
               </View>
             }

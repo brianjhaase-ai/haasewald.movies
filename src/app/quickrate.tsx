@@ -26,14 +26,14 @@ export default function QuickRate() {
     return all.sort(() => Math.random() - 0.5).slice(0, 40);
   }, [mt]);
 
-  const rate = async (t: TitleSummary, r: number | 'skip' | 'unseen') => {
-    setDone((d) => ({ ...d, [t.id]: r === 'unseen' ? 'Not seen' : r === 'skip' ? 'Skipped' : `★ ${r}` }));
-    if (r === 'unseen' || r === 'skip') return;
+  const rate = async (t: TitleSummary, r: number | 'seen' | 'unseen') => {
+    setDone((d) => ({ ...d, [t.id]: r === 'unseen' ? 'Not seen' : r === 'seen' ? 'Seen' : `Seen · ★ ${r}` }));
+    if (r === 'unseen') return;
     try {
       const settings = (await loadCtx()).settings;
       const { detail } = await tmdb.detail(t.mediaType, t.id, settings.availability.region);
       await rememberFeatures(detail);
-      await upsertUserTitle(t.mediaType, t.id, { title: t.title, posterPath: t.posterPath, year: t.year, rating: r, watched: true });
+      await upsertUserTitle(t.mediaType, t.id, { title: t.title, posterPath: t.posterPath, year: t.year, watched: true, watchlist: false, ...(r === 'seen' ? {} : { rating: r }) });
     } catch (e) {
       setDone((d) => ({ ...d, [t.id]: `Not saved: ${(e as Error).message}` }));
     }
@@ -41,7 +41,7 @@ export default function QuickRate() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: S.pad, paddingBottom: 60 }}>
-      <Text style={T.body}>Rate titles you’ve seen. Skip the rest. Ten or so ratings make recommendations noticeably better.</Text>
+      <Text style={T.body}>Mark what you’ve seen. Add a rating if you remember how you liked it; ten or so ratings make recommendations noticeably better.</Text>
       <View style={{ flexDirection: 'row', gap: 8, marginVertical: 12 }}>
         <Chip label="Movies" selected={mt === 'movie'} onPress={() => setMt('movie')} />
         <Chip label="TV" selected={mt === 'tv'} onPress={() => setMt('tv')} />
@@ -65,9 +65,14 @@ export default function QuickRate() {
                     </Pressable>
                   ))}
                 </View>
-                <Pressable onPress={() => rate(t, 'unseen')}>
-                  <Text style={[T.small, { marginTop: 6 }]}>Haven’t seen it</Text>
-                </Pressable>
+                <View style={{ flexDirection: 'row', gap: 18, marginTop: 8 }}>
+                  <Pressable onPress={() => rate(t, 'seen')} hitSlop={6}>
+                    <Text style={{ color: C.ok, fontSize: 13, fontWeight: '700' }}>Seen it (no rating)</Text>
+                  </Pressable>
+                  <Pressable onPress={() => rate(t, 'unseen')} hitSlop={6}>
+                    <Text style={T.small}>Haven’t seen it</Text>
+                  </Pressable>
+                </View>
               </>
             )}
           </View>

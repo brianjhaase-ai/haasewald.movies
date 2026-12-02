@@ -5,14 +5,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAllUserTitles, getHistory, type HistoryEntry } from '@/lib/db/repo';
 import { ASPECT_BY_KEY } from '@/lib/recommend/features';
 import type { UserTitle } from '@/lib/types';
-import { Chip, Empty, Poster, openTitle } from '@/ui/components';
+import { isSeen } from '@/lib/seen';
+import { Chip, Empty, Input, Poster, openTitle } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
 
-type Tab = 'rated' | 'watched' | 'favorites' | 'liked' | 'disliked' | 'notinterested' | 'history';
+type Tab = 'seen' | 'rated' | 'favorites' | 'liked' | 'disliked' | 'notinterested' | 'history';
 const TABS: { key: Tab; label: string }[] = [
+  { key: 'seen', label: 'All seen' },
   { key: 'rated', label: 'Rated' },
-  { key: 'watched', label: 'Watched' },
   { key: 'favorites', label: 'Favorites' },
   { key: 'liked', label: 'Thumbs up' },
   { key: 'disliked', label: 'Thumbs down' },
@@ -22,16 +23,18 @@ const TABS: { key: Tab; label: string }[] = [
 
 export default function Library() {
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<Tab>('rated');
+  const [tab, setTab] = useState<Tab>('seen');
+  const [filter, setFilter] = useState('');
   const q = useAsync(async () => ({ users: await getAllUserTitles(), history: await getHistory() }), [], ['user', 'restore']);
 
   const list = useMemo(() => {
-    const u = q.data?.users ?? [];
+    const f = filter.trim().toLowerCase();
+    const u = (q.data?.users ?? []).filter((x) => !f || x.title.toLowerCase().includes(f));
     switch (tab) {
+      case 'seen':
+        return u.filter(isSeen).sort((a, b) => (b.watchedAt ?? b.updatedAt ?? '').localeCompare(a.watchedAt ?? a.updatedAt ?? ''));
       case 'rated':
         return u.filter((x) => x.rating).sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
-      case 'watched':
-        return u.filter((x) => x.watched).sort((a, b) => (b.watchedAt ?? '').localeCompare(a.watchedAt ?? ''));
       case 'favorites':
         return u.filter((x) => x.favorite);
       case 'liked':
@@ -43,12 +46,12 @@ export default function Library() {
       default:
         return [];
     }
-  }, [q.data, tab]);
+  }, [q.data, tab, filter]);
 
   const stats = q.data
     ? {
         rated: q.data.users.filter((x) => x.rating).length,
-        watched: q.data.users.filter((x) => x.watched).length,
+        seen: q.data.users.filter(isSeen).length,
         avg: (() => {
           const r = q.data.users.filter((x) => x.rating).map((x) => x.rating!);
           return r.length ? (r.reduce((a, b) => a + b, 0) / r.length).toFixed(1) : '—';
@@ -58,11 +61,16 @@ export default function Library() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: insets.top + 8 }}>
-      <Text style={[T.h1, { paddingHorizontal: S.pad }]}>My Ratings</Text>
+      <Text style={[T.h1, { paddingHorizontal: S.pad }]}>Seen</Text>
       {stats && (
         <Text style={[T.small, { paddingHorizontal: S.pad, marginTop: 4 }]}>
-          {stats.rated} rated · {stats.watched} watched · average {stats.avg}/10
+          {stats.seen} seen · {stats.rated} rated · average rating {stats.avg}/10 · your Watchlist holds what you haven’t seen yet
         </Text>
+      )}
+      {tab !== 'history' && (
+        <View style={{ paddingHorizontal: S.pad, marginTop: 10 }}>
+          <Input value={filter} onChangeText={setFilter} placeholder="Find in your list" autoCorrect={false} />
+        </View>
       )}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginVertical: 10 }} contentContainerStyle={{ paddingHorizontal: S.pad, gap: 6 }}>
         {TABS.map((t) => (
@@ -81,7 +89,15 @@ export default function Library() {
           data={list}
           keyExtractor={(u) => `${u.mediaType}:${u.id}`}
           renderItem={({ item }) => <UserRow u={item} />}
-          ListEmptyComponent={q.data ? <Empty icon="star-outline" title="Nothing here yet" body="Rate and mark titles from their detail pages." /> : undefined}
+          ListEmptyComponent={
+            q.data ? (
+              <Empty
+                icon="eye-outline"
+                title={filter ? 'No matches' : 'Nothing here yet'}
+                body={filter ? undefined : 'Tap “Seen it?” on any movie in Search or your Watchlist, or use Settings → Rate Some Titles to mark many at once.'}
+              />
+            ) : undefined
+          }
         />
       )}
     </View>

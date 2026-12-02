@@ -7,9 +7,11 @@ import {
   getSettings,
   getSubscriptions,
   saveTitleFeatures,
+  upsertUserTitle,
   type AppSettings,
 } from './db/repo';
 import { onChange } from './events';
+import { isSeen } from './seen';
 import { extractFeatures, type FeatureVec } from './recommend/features';
 import { buildProfile, type Profile } from './recommend/profile';
 import { explain, scoreCandidate, type Candidate, type ScoreBreakdown, type ScoreWeights } from './recommend/score';
@@ -270,8 +272,7 @@ export function matchesCriteria(t: ScoredTitle, c: SearchCriteria, ctx: Ctx, all
   }
   if (c.onlyWatchlist && !u?.watchlist) return false;
   if (c.onlyFavorites && !u?.favorite) return false;
-  // Rating or thumbing a title implies you've seen it.
-  const seen = !!u && (!!u.watched || u.rating != null || (u.thumb ?? 0) !== 0);
+  const seen = isSeen(u);
   if (c.watched === 'unwatched' && seen) return false;
   if (c.watched === 'watched' && !seen) return false;
   if (u?.notInterested && c.watched !== 'watched' && !c.onlyWatchlist) return false;
@@ -621,4 +622,16 @@ export async function buildHome(): Promise<{ rows: HomeRow[]; notes: string[] }>
 
   const rows = (await Promise.all(tasks)).filter((r): r is HomeRow => !!r);
   return { rows, notes };
+}
+
+/** Mark a title seen / not seen from anywhere (lists, cards). Seen titles leave the watchlist. */
+export async function setSeen(detail: TitleDetail, seen: boolean): Promise<void> {
+  await rememberFeatures(detail);
+  await upsertUserTitle(detail.mediaType, detail.id, {
+    title: detail.title,
+    posterPath: detail.posterPath,
+    year: detail.year,
+    watched: seen,
+    ...(seen ? { watchlist: false } : { rating: null, thumb: 0 }),
+  });
 }

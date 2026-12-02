@@ -28,7 +28,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="search" options={tab('Search', 'search-outline', 'search')} />
       <Tabs.Screen name="assistant" options={tab('Assistant', 'sparkles-outline', 'sparkles')} />
       <Tabs.Screen name="watchlist" options={tab('Watchlist', 'bookmark-outline', 'bookmark')} />
-      <Tabs.Screen name="library" options={tab('My Ratings', 'star-outline', 'star')} />
+      <Tabs.Screen name="library" options={tab('Seen', 'eye-outline', 'eye')} />
       <Tabs.Screen name="settings" options={tab('Settings', 'settings-outline', 'settings')} />
     </Tabs>
   );

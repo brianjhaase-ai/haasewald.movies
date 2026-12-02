@@ -40,7 +40,7 @@ export default function Settings() {
       <SectionTitle>Personalization</SectionTitle>
       <Item icon="person-circle-outline" title="Taste Profile" sub="See and correct what the app has learned" onPress={() => router.push('/settings/profile')} />
       <Item icon="options-outline" title="Recommendation Weights" sub="How much each factor counts" onPress={() => router.push('/settings/weights')} />
-      <Item icon="star-half-outline" title="Rate Some Titles" sub="Quickly teach it your taste" onPress={() => router.push('/quickrate')} />
+      <Item icon="eye-outline" title="Mark What You’ve Seen" sub="Quickly mark and rate movies you’ve watched" onPress={() => router.push('/quickrate')} />
       {d && (
         <Card style={{ marginTop: 6 }}>
           <Text style={T.h3}>Home & search defaults</Text>

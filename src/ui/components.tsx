@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import React from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -18,7 +19,8 @@ import {
 import { CLASS_SHORT } from '@/lib/availability';
 import { ApiError } from '@/lib/cache';
 import { imageUrl } from '@/lib/api/tmdb';
-import type { ScoredTitle } from '@/lib/engine';
+import { setSeen, type ScoredTitle } from '@/lib/engine';
+import { isSeen } from '@/lib/seen';
 import type { AvailabilityClass, MediaType } from '@/lib/types';
 import { AVAIL_COLOR, C, S, T } from './theme';
 
@@ -76,6 +78,7 @@ export function TitleCard({ t, width = 128, showScore = true }: { t: ScoredTitle
         <View style={{ position: 'absolute', bottom: 6, left: 6 }}>
           <AvailabilityPill cls={t.availability.best} compact={width < 110} />
         </View>
+        {isSeen(t.user) && <SeenMark />}
       </View>
       <Text numberOfLines={2} style={styles.cardTitle}>
         {d.title}
@@ -116,11 +119,56 @@ export function TitleRow({ title, subtitle, items, onMore }: { title: string; su
 }
 
 /** Full-width list row for search results / watchlist. */
+/** Small "seen" eye on a poster. */
+export function SeenMark() {
+  return (
+    <View style={styles.seenMark}>
+      <Ionicons name="eye" size={13} color="#09090D" />
+    </View>
+  );
+}
+
+/** One-tap Seen it / Not seen toggle for list rows. */
+export function SeenButton({ t }: { t: ScoredTitle }) {
+  const [seen, setSeenState] = React.useState(isSeen(t.user));
+  const [busy, setBusy] = React.useState(false);
+  const apply = async (next: boolean) => {
+    setSeenState(next);
+    setBusy(true);
+    try {
+      await setSeen(t.detail, next);
+    } catch {
+      setSeenState(!next);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const toggle = () => {
+    if (seen && t.user?.rating) {
+      Alert.alert('Mark as not seen?', `This also removes your rating of ${t.user.rating}/10.`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Mark not seen', style: 'destructive', onPress: () => apply(false) },
+      ]);
+    } else apply(!seen);
+  };
+  return (
+    <Pressable onPress={toggle} disabled={busy} hitSlop={8} style={({ pressed }) => [styles.seenButton, seen && styles.seenButtonOn, pressed && { opacity: 0.6 }]}>
+      <Ionicons name={seen ? 'eye' : 'eye-outline'} size={15} color={seen ? C.ok : C.textDim} />
+      <Text style={[styles.seenButtonText, seen && { color: C.ok }]}>{seen ? 'Seen' : 'Seen it?'}</Text>
+    </Pressable>
+  );
+}
+
 export function TitleListItem({ t, right, footer }: { t: ScoredTitle; right?: React.ReactNode; footer?: React.ReactNode }) {
   const d = t.detail;
   return (
     <Pressable onPress={() => openTitle(d.mediaType, d.id)} style={({ pressed }) => [styles.listItem, pressed && { backgroundColor: C.cardHi }]}>
-      <Poster path={d.posterPath} width={70} />
+      <View>
+        <Poster path={d.posterPath} width={70} />
+        <View style={{ marginTop: 8, alignItems: 'center' }}>
+          <SeenButton t={t} />
+        </View>
+      </View>
       <View style={{ flex: 1, marginLeft: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <Text style={[T.h3, { flex: 1 }]} numberOfLines={2}>
@@ -329,6 +377,10 @@ export function Notes({ notes }: { notes: string[] }) {
 
 const styles = StyleSheet.create({
   posterFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  seenMark: { position: 'absolute', top: 6, left: 6, backgroundColor: C.ok, borderRadius: 10, paddingHorizontal: 5, paddingVertical: 3 },
+  seenButton: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: C.border, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 4, backgroundColor: C.card },
+  seenButtonOn: { borderColor: C.ok, backgroundColor: `${C.ok}1F` },
+  seenButtonText: { color: C.textDim, fontSize: 11, fontWeight: '700', marginLeft: 3 },
   pill: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2.5, alignSelf: 'flex-start' },
   dot: { width: 7, height: 7, borderRadius: 4 },
   pillText: { fontSize: 11, fontWeight: '700', marginLeft: 5 },
