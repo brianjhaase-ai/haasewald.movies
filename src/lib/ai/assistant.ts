@@ -56,6 +56,7 @@ export class AiError extends Error {
 function makeClient(apiKey: string) {
   return new Anthropic({
     apiKey,
+    baseURL: 'https://api.anthropic.com',
     // The key belongs to the phone's owner and is sent only to api.anthropic.com.
     dangerouslyAllowBrowser: true,
     maxRetries: 2,

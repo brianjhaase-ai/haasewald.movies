@@ -1,4 +1,4 @@
-import { DarkTheme, Stack, ThemeProvider, router } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider, router, useRootNavigationState } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
@@ -19,7 +19,17 @@ const navTheme = {
 
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
   const [fatal, setFatal] = useState<string | null>(null);
+  const navState = useRootNavigationState();
+
+  // Navigate only once the root navigator is mounted.
+  useEffect(() => {
+    if (ready && needsSetup && navState?.key) {
+      setNeedsSetup(false);
+      router.push('/setup');
+    }
+  }, [ready, needsSetup, navState?.key]);
 
   useEffect(() => {
     (async () => {
@@ -28,7 +38,7 @@ export default function RootLayout() {
         const [settings, tmdbKey] = await Promise.all([getSettings(), getSecret('tmdb')]);
         setReady(true);
         if (!tmdbKey || !settings.onboarded) {
-          setTimeout(() => router.push('/setup'), 0);
+          setNeedsSetup(true);
         } else {
           // Housekeeping in the background.
           pruneCache().catch(() => {});

@@ -24,10 +24,14 @@ export default function QuickRate() {
   const rate = async (t: TitleSummary, r: number | 'skip' | 'unseen') => {
     setDone((d) => ({ ...d, [t.id]: r === 'unseen' ? 'Not seen' : r === 'skip' ? 'Skipped' : `★ ${r}` }));
     if (r === 'unseen' || r === 'skip') return;
-    const settings = (await loadCtx()).settings;
-    const { detail } = await tmdb.detail(t.mediaType, t.id, settings.availability.region);
-    await rememberFeatures(detail);
-    await upsertUserTitle(t.mediaType, t.id, { title: t.title, posterPath: t.posterPath, year: t.year, rating: r, watched: true });
+    try {
+      const settings = (await loadCtx()).settings;
+      const { detail } = await tmdb.detail(t.mediaType, t.id, settings.availability.region);
+      await rememberFeatures(detail);
+      await upsertUserTitle(t.mediaType, t.id, { title: t.title, posterPath: t.posterPath, year: t.year, rating: r, watched: true });
+    } catch (e) {
+      setDone((d) => ({ ...d, [t.id]: `Not saved: ${(e as Error).message}` }));
+    }
   };
 
   return (

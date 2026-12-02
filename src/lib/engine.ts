@@ -270,8 +270,10 @@ export function matchesCriteria(t: ScoredTitle, c: SearchCriteria, ctx: Ctx, all
   }
   if (c.onlyWatchlist && !u?.watchlist) return false;
   if (c.onlyFavorites && !u?.favorite) return false;
-  if (c.watched === 'unwatched' && u?.watched) return false;
-  if (c.watched === 'watched' && !u?.watched) return false;
+  // Rating or thumbing a title implies you've seen it.
+  const seen = !!u && (!!u.watched || u.rating != null || (u.thumb ?? 0) !== 0);
+  if (c.watched === 'unwatched' && seen) return false;
+  if (c.watched === 'watched' && !seen) return false;
   if (u?.notInterested && c.watched !== 'watched' && !c.onlyWatchlist) return false;
   if (c.minScore && t.breakdown.score < c.minScore) return false;
   if (!c.anyAvailability && !isWatchable(t.availability, allowed)) return false;
@@ -338,12 +340,14 @@ export async function runSearch(c: SearchCriteria, opts: { pages?: number; profi
     }
   } else if (c.similarTo?.length) {
     for (const s of c.similarTo) {
-      const [recs, sim] = await Promise.all([
-        tmdb.recommendations(s.mediaType, s.id).catch(() => []),
-        tmdb.recommendations(s.mediaType, s.id, 2).catch(() => []),
-      ]);
-      summaries.push(...recs, ...sim);
-      summaries.push(...(await tmdb.similar(s.mediaType, s.id).catch(() => [])));
+      summaries.push(...(await tmdb.recommendations(s.mediaType, s.id).catch(() => [])));
+      if (pages >= 2) {
+        const [more, sim] = await Promise.all([
+          tmdb.recommendations(s.mediaType, s.id, 2).catch(() => []),
+          tmdb.similar(s.mediaType, s.id).catch(() => []),
+        ]);
+        summaries.push(...more, ...sim);
+      }
     }
     const exclude = new Set(c.similarTo.map((s) => `${s.mediaType}:${s.id}`));
     summaries = summaries.filter((s) => !exclude.has(keyOf(s)));
