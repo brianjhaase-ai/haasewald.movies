@@ -201,3 +201,29 @@ describe('Streaming Availability second source', () => {
     expect(parseStreamingAvailability({ streamingOptions: { us: 'nope' } }, 'US').offers).toEqual([]);
   });
 });
+
+import { expandProviderIds } from '../availability';
+describe('search pre-filter covers every listing of your services', () => {
+  const all = [
+    { provider_id: 9, provider_name: 'Amazon Prime Video' },
+    { provider_id: 2100, provider_name: 'Amazon Prime Video with Ads' },
+    { provider_id: 10, provider_name: 'Amazon Video' },
+    { provider_id: 526, provider_name: 'AMC+' },
+    { provider_id: 528, provider_name: 'AMC+ Amazon Channel' },
+    { provider_id: 1854, provider_name: 'AMC Plus Apple TV Channel ' },
+    { provider_id: 1855, provider_name: 'Starz Amazon Channel' },
+    { provider_id: 8, provider_name: 'Netflix' },
+  ];
+  const subs = [
+    { providerId: 2100, name: 'Amazon Prime Video with Ads', isChannel: false },
+    { providerId: 526, name: 'AMC+', isChannel: false },
+  ];
+  test('adds tier variants and channel listings of direct subscriptions, nothing else', () => {
+    const ids = expandProviderIds([2100, 526], subs, all, DEFAULT_AVAILABILITY_PREFS).sort((a, b) => a - b);
+    expect(ids).toEqual([9, 526, 528, 1854, 2100]);
+  });
+  test('strict mode leaves channels out', () => {
+    const ids = expandProviderIds([526], subs, all, { ...DEFAULT_AVAILABILITY_PREFS, channelEquivalence: false });
+    expect(ids).toEqual([526]);
+  });
+});

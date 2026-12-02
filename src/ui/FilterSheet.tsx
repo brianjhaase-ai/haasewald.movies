@@ -220,7 +220,7 @@ export function FilterSheet({
           <SectionTitle>My lists</SectionTitle>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {(['unwatched', 'any', 'watched'] as const).map((w) => (
-              <Chip key={w} label={w === 'any' ? 'Watched or not' : w === 'watched' ? 'Watched only' : 'Unwatched only'} selected={(c.watched ?? 'unwatched') === w} onPress={() => set({ watched: w })} />
+              <Chip key={w} label={w === 'any' ? 'Seen or not' : w === 'watched' ? 'Seen only' : 'Not seen only'} selected={(c.watched ?? 'unwatched') === w} onPress={() => set({ watched: w })} />
             ))}
           </View>
           <ToggleRow label="Only my watchlist" value={!!c.onlyWatchlist} onChange={(v) => set({ onlyWatchlist: v })} />

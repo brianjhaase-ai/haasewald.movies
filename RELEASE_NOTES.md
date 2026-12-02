@@ -1,16 +1,9 @@
-Version 0.1.4: Seen tracking and a redesigned movie page
+Version 0.1.5: fixes from a code review
 
-Movie page
-- The title now sits on the big movie image, with year, length, rating, genres and where it's included.
-- A big Seen check sits on the image: tap to mark seen or not seen (it asks before removing a rating).
-- Buttons (Watchlist, Like, Dislike, Favorite, Not for me, Rate) come right after the image.
-- The description and trailer come next, then where to watch, ratings and why it was recommended.
+- Browsing and home rows now find movies listed under any version of your services. For example, titles listed only as "AMC+ Amazon Channel" (counted as your AMC+) or plain "Amazon Prime Video" were being missed before they could be checked.
+- Picking specific services in Search filters also counts their channel listings (e.g. AMC+).
+- "Seen" in Search now includes movies you rated or thumbed (not only ones marked seen), and typing a title while "Seen" is selected searches your seen list by name.
+- Restoring a backup made by a newer app version is refused with a clear message instead of risking your data.
+- Small reliability fix so recommendations always reflect your latest ratings.
 
-Seen tracking
-- Search has "Not seen / Seen / All" right under the search box. Browsing shows Not seen by default; looking up a title by name shows All.
-- "Seen it?" button on every movie in Search and your Watchlist.
-- Green eye on posters of movies you've seen.
-- The "My Ratings" tab is now "Seen", with a search box. Your Watchlist is your "still to see" list.
-- "Mark What You've Seen" in Settings for quickly marking many movies.
-
-Also includes: faster home screen, Apple TV support, cleaner service names.
+Includes everything from 0.1.4 (redesigned movie page, Seen tracking).

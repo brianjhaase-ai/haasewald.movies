@@ -303,5 +303,15 @@ describe('key flows', () => {
     expect(at('Wind River overview')).toBeLessThan(at('Where to watch'));
     expect(at('Where to watch')).toBeLessThan(at('Ratings'));
   });
+
+  test('Search: Seen chip + typed title searches your seen list by name', async () => {
+    const Search = require('@/app/(tabs)/search').default;
+    await render(<Search />);
+    await fireEvent.press(await screen.findByText('Seen'));
+    await waitFor(() => expect(screen.getByText('Sicario')).toBeTruthy());
+    await fireEvent.changeText(screen.getByPlaceholderText(/Title, or leave empty/), 'zzz-no-match');
+    await fireEvent(screen.getByPlaceholderText(/Title, or leave empty/), 'submitEditing');
+    await waitFor(() => expect(screen.queryByText('Sicario')).toBeNull());
+  });
 });
 

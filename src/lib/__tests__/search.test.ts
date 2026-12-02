@@ -3,7 +3,7 @@ import { parseIntent } from '../search/intent';
 import { parseOmdb } from '../api/omdb';
 import { normalizeDetail } from '../api/tmdb';
 import { validatePicks } from '../ai/assistant';
-import { exportData, importData, validateBackup } from '../backup';
+import { checkBackupVersion, exportData, importData, validateBackup } from '../backup';
 
 const NOW = new Date('2026-12-02T12:00:00Z');
 
@@ -187,6 +187,11 @@ describe('backup round trip', () => {
     const counts = await importData(dst, validateBackup(json), 'replace');
     expect(counts.user_titles).toBe(1);
     expect(dst.tables.user_titles).toEqual([{ media_type: 'movie', tmdb_id: 1, title: 'Wind River', rating: 9 }]);
+  });
+  test('refuses backups from a newer app version', () => {
+    const b = { app: 'haasewald-movies', format: 1, exportedAt: '', schemaVersion: 5, tables: {} } as never;
+    expect(() => checkBackupVersion(b, 1)).toThrow(/newer version/);
+    expect(() => checkBackupVersion(b, 5)).not.toThrow();
   });
   test('rejects foreign files', () => {
     expect(() => validateBackup({ foo: 1 })).toThrow(/not a Haasewald/);

@@ -226,3 +226,33 @@ export function verifyAgainst(
   if (onlyB.length) parts.push(`Streaming Availability only: ${onlyB.join(', ')}`);
   return { verification: 'disagree', verificationNote: `Sources disagree. ${parts.join('; ')}` };
 }
+
+/**
+ * Provider ids to ask TMDB for when filtering by your services. TMDB/JustWatch list the same
+ * service under several ids ("Amazon Prime Video" and "... with Ads"; "AMC+" and
+ * "AMC+ Amazon Channel"), so a search restricted to the exact ids you picked would miss titles.
+ * Expands each chosen service to its tier variants, and (with channel equivalence on) to the
+ * channel listings of services you pay for directly. Results are still classified per title.
+ */
+export function expandProviderIds(
+  chosen: number[],
+  subs: Subscription[],
+  all: { provider_id: number; provider_name: string }[],
+  prefs: AvailabilityPrefs,
+): number[] {
+  const out = new Set<number>(chosen);
+  for (const id of chosen) {
+    const sub = subs.find((s) => s.providerId === id);
+    const name = sub?.name ?? all.find((p) => p.provider_id === id)?.provider_name;
+    if (!name) continue;
+    const key = familyKey(name);
+    for (const p of all) {
+      if (out.has(p.provider_id)) continue;
+      if (sameServiceTier(name, p.provider_name)) out.add(p.provider_id);
+      else if (prefs.channelEquivalence && !sub?.isChannel && isChannelProvider(p.provider_name) && familyKey(p.provider_name) === key) {
+        out.add(p.provider_id);
+      }
+    }
+  }
+  return [...out];
+}

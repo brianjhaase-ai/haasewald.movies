@@ -35,6 +35,13 @@ export function validateBackup(json: unknown): BackupFile {
   return b;
 }
 
+/** Refuse backups made by a newer app version whose database this version doesn't know. */
+export function checkBackupVersion(b: BackupFile, currentSchemaVersion: number): void {
+  if (b.schemaVersion > currentSchemaVersion) {
+    throw new Error('This backup was made by a newer version of the app. Update the app first, then restore.');
+  }
+}
+
 const IDENT = /^[a-z_]+$/;
 
 /**

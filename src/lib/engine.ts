@@ -1,4 +1,4 @@
-import { allowedClasses, isWatchable, summarizeAvailability, verifyAgainst } from './availability';
+import { allowedClasses, expandProviderIds, isWatchable, summarizeAvailability, verifyAgainst } from './availability';
 import { ApiError } from './cache';
 import {
   getAllTitleFeatures,
@@ -11,6 +11,7 @@ import {
   type AppSettings,
 } from './db/repo';
 import { onChange } from './events';
+import { displayServiceName } from './providers';
 import { isSeen } from './seen';
 import { extractFeatures, type FeatureVec } from './recommend/features';
 import { buildProfile, type Profile } from './recommend/profile';
@@ -67,12 +68,15 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T, i: nu
 // ---------------- Context / profile ----------------
 
 let ctxCache: Ctx | null = null;
+let ctxGen = 0; // bumps on every data change, so a load that started before a change isn't cached
 onChange(() => {
   ctxCache = null;
+  ctxGen++;
 });
 
 export async function loadCtx(): Promise<Ctx> {
   if (ctxCache) return ctxCache;
+  const gen = ctxGen;
   const [settings, subs, userList, feats, overrides, hasOmdb] = await Promise.all([
     getSettings(),
     getSubscriptions(),
@@ -87,8 +91,9 @@ export async function loadCtx(): Promise<Ctx> {
     return { user: u, features: f?.features ?? null, runtime: f?.runtime ?? null };
   });
   const profile = buildProfile(entries, overrides);
-  ctxCache = { settings, subs, users, profile, hasOmdb };
-  return ctxCache;
+  const ctx = { settings, subs, users, profile, hasOmdb };
+  if (gen === ctxGen) ctxCache = ctx;
+  return ctx;
 }
 
 /** Make sure every title you've given feedback on has stored features (e.g. after a restore). */
@@ -110,6 +115,7 @@ export async function backfillFeatures(max = 40): Promise<number> {
 export async function rememberFeatures(detail: TitleDetail): Promise<void> {
   await saveTitleFeatures(detail.mediaType, detail.id, detail.title, extractFeatures(detail), detail.runtime, detail.year);
   ctxCache = null;
+  ctxGen++;
 }
 
 /** Adjust a profile with the request's traits ("dark", "not romanticized") without saving it. */
@@ -279,7 +285,11 @@ export function matchesCriteria(t: ScoredTitle, c: SearchCriteria, ctx: Ctx, all
   if (c.minScore && t.breakdown.score < c.minScore) return false;
   if (!c.anyAvailability && !isWatchable(t.availability, allowed)) return false;
   if (c.providerIds?.length && !c.anyAvailability) {
-    const ok = t.availability.offers.some((o) => allowed.has(o.cls) && c.providerIds!.includes(o.providerId));
+    // Match by service: an "AMC+ Amazon Channel" listing counts for your chosen "AMC+".
+    const chosenNames = new Set(ctx.subs.filter((s) => c.providerIds!.includes(s.providerId)).map((s) => displayServiceName(s.name)));
+    const ok = t.availability.offers.some(
+      (o) => allowed.has(o.cls) && (c.providerIds!.includes(o.providerId) || (o.displayName != null && chosenNames.has(o.displayName))),
+    );
     if (!ok) return false;
   }
   return true;
@@ -329,8 +339,16 @@ export async function runSearch(c: SearchCriteria, opts: { pages?: number; profi
   let exhausted = true;
 
   if (c.onlyWatchlist || c.onlyFavorites || c.watched === 'watched') {
+    // Your own lists: search them directly (and by title text, if you typed one).
+    const text = c.query?.trim().toLowerCase();
     summaries = [...ctx.users.values()]
-      .filter((u) => (c.onlyWatchlist ? u.watchlist : true) && (c.onlyFavorites ? u.favorite : true) && (c.watched === 'watched' ? u.watched : true))
+      .filter(
+        (u) =>
+          (c.onlyWatchlist ? u.watchlist : true) &&
+          (c.onlyFavorites ? u.favorite : true) &&
+          (c.watched === 'watched' ? isSeen(u) : true) &&
+          (!text || u.title.toLowerCase().includes(text)),
+      )
       .map((u) => ({ mediaType: u.mediaType, id: u.id, title: u.title, posterPath: u.posterPath, year: u.year, genreIds: [] }));
   } else if (c.query?.trim()) {
     for (let p = 1; p <= pages; p++) {
@@ -355,9 +373,11 @@ export async function runSearch(c: SearchCriteria, opts: { pages?: number; profi
   } else {
     const types: MediaType[] = c.mediaType === 'both' ? ['movie', 'tv'] : [c.mediaType];
     const onlyIncluded = allowed.size === 1 && allowed.has('included');
-    const providerIds = c.providerIds?.length ? c.providerIds : onlyIncluded ? ctx.subs.map((s) => s.providerId) : [];
+    const chosen = c.providerIds?.length ? c.providerIds : onlyIncluded ? ctx.subs.map((s) => s.providerId) : [];
     const monetization = monetizationFor([...allowed]);
     for (const mt of types) {
+      const allProviders = chosen.length ? await tmdb.providers(mt, ctx.settings.availability.region).catch(() => []) : [];
+      const providerIds = expandProviderIds(chosen, ctx.subs, allProviders, ctx.settings.availability);
       for (let p = 1; p <= pages; p++) {
         const params = toDiscoverParams(c, mt, { region: ctx.settings.availability.region, providerIds, monetization, page: p });
         const r = await tmdb.discover(mt, params);
@@ -610,7 +630,7 @@ export async function buildHome(): Promise<{ rows: HomeRow[]; notes: string[] }>
   }
 
   tasks.push(safe(async () => {
-    const wl = [...ctx.users.values()].filter((u) => u.watchlist && !u.watched);
+    const wl = [...ctx.users.values()].filter((u) => u.watchlist && !isSeen(u));
     if (!wl.length) return null;
     const items = await enrich(
       wl.map((u) => ({ mediaType: u.mediaType, id: u.id, title: u.title, posterPath: u.posterPath, year: u.year, genreIds: [] })),

@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { exportData, importData, validateBackup } from './backup';
+import { checkBackupVersion, exportData, importData, validateBackup } from './backup';
 import { getDb } from './db';
 import { invalidateSettingsCache } from './db/repo';
 import { MIGRATIONS } from './db/schema';
@@ -33,6 +33,7 @@ export async function pickAndRestore(mode: 'replace' | 'merge'): Promise<Record<
     throw new Error('That file is not valid JSON.');
   }
   const backup = validateBackup(json);
+  checkBackupVersion(backup, MIGRATIONS.length);
   const db = await getDb();
   const counts = await importData(db as never, backup, mode);
   invalidateSettingsCache();
