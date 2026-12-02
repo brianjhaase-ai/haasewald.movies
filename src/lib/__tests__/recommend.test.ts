@@ -166,3 +166,19 @@ describe('scoring and explanations', () => {
     expect(s.shared).not.toContain('lang:en');
   });
 });
+
+import { suggestTags } from '../recommend/features';
+describe('feedback text -> suggested tags', () => {
+  test('acting good, ending bad', () => {
+    const s = suggestTags('Loved the acting but the ending fell flat.');
+    expect(s).toContain('great-acting');
+    expect(s).toContain('weak-ending');
+    expect(s).not.toContain('bad-acting');
+  });
+  test('slow and too long', () => {
+    expect(suggestTags('Way too slow, and too long')).toEqual(expect.arrayContaining(['slow-pacing', 'too-long']));
+  });
+  test('nothing from empty', () => {
+    expect(suggestTags('')).toEqual([]);
+  });
+});

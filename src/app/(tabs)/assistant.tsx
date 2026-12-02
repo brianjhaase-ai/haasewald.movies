@@ -1,0 +1,251 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { interpret, selectAndExplain } from '@/lib/ai/assistant';
+import { addAssistantMessage, clearAssistantMessages, getAssistantMessages } from '@/lib/db/repo';
+import { candidatesForIntent, loadCtx } from '@/lib/engine';
+import { describeCriteria } from '@/lib/search/criteria';
+import { parseIntent, type Intent } from '@/lib/search/intent';
+import { getSecret } from '@/lib/secrets';
+import { tmdb } from '@/lib/services';
+import type { AvailabilityClass, MediaType } from '@/lib/types';
+import { AvailabilityPill, Chip, Input, Poster, ScoreBadge, openTitle } from '@/ui/components';
+import { C, S, T } from '@/ui/theme';
+
+interface PickSnapshot {
+  mediaType: MediaType;
+  id: number;
+  title: string;
+  year?: number | null;
+  posterPath?: string | null;
+  reason: string;
+  score: number;
+  best: AvailabilityClass;
+  providers: string[];
+  imdb?: number | null;
+  tmdb?: number | null;
+}
+
+interface Msg {
+  role: 'user' | 'assistant';
+  text: string;
+  picks?: PickSnapshot[];
+  notes?: string[];
+  criteria?: string;
+  usedAi?: boolean;
+  intent?: Intent;
+  at?: string;
+}
+
+const EXAMPLES = [
+  'Find five gritty crime movies',
+  'Something similar to Hell or High Water',
+  'A western with strong acting and realistic storytelling',
+  'A thriller under two hours released after 2015',
+  'A good movie tonight without comedy',
+  'Movies similar to my top five rated movies',
+  'A historical drama that isn’t overly romanticized',
+  'Something my wife and I might both enjoy',
+];
+
+export default function Assistant() {
+  const insets = useSafeAreaInsets();
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [aiReady, setAiReady] = useState<boolean | null>(null);
+  const list = useRef<FlatList<Msg>>(null);
+
+  useEffect(() => {
+    getAssistantMessages<Msg>().then((rows) => setMsgs(rows.map((r) => ({ ...r.content, at: r.at })))).catch(() => {});
+    (async () => {
+      const ctx = await loadCtx();
+      setAiReady(!!(await getSecret('anthropic')) && ctx.settings.aiEnabled);
+    })();
+  }, []);
+
+  const lastIntent = [...msgs].reverse().find((m) => m.intent)?.intent ?? null;
+
+  const push = async (m: Msg) => {
+    setMsgs((x) => [...x, m]);
+    await addAssistantMessage(m.role, m).catch(() => {});
+    setTimeout(() => list.current?.scrollToEnd({ animated: true }), 100);
+  };
+
+  const send = async (raw?: string) => {
+    const text = (raw ?? input).trim();
+    if (!text || busy) return;
+    setInput('');
+    await push({ role: 'user', text });
+    const notes: string[] = [];
+    try {
+      const ctx = await loadCtx();
+      const key = await getSecret('anthropic');
+      const useAi = !!key && ctx.settings.aiEnabled;
+      let intent: Intent;
+      let usedAi = false;
+      setBusy('Understanding your request…');
+      if (useAi) {
+        try {
+          intent = await interpret(key!, ctx.settings.aiModel, text, ctx.profile, lastIntent);
+          usedAi = true;
+        } catch (e) {
+          notes.push(`AI unavailable (${(e as Error).message}). Used the built-in parser instead.`);
+          intent = parseIntent(text);
+        }
+      } else {
+        intent = parseIntent(text);
+      }
+      setBusy('Searching your services and checking availability…');
+      const { results, notes: n2, criteria } = await candidatesForIntent(intent);
+      notes.push(...n2, ...intent.notes.filter((x) => !n2.includes(x)));
+      const genreList = [...(await tmdb.genres('movie').catch(() => [])), ...(await tmdb.genres('tv').catch(() => []))];
+      const criteriaText = describeCriteria(criteria, (id) => genreList.find((g) => g.id === id)?.name ?? `#${id}`);
+
+      let intro = '';
+      let picks: PickSnapshot[] = [];
+      const snap = (t: (typeof results)[number], reason: string): PickSnapshot => ({
+        mediaType: t.detail.mediaType,
+        id: t.detail.id,
+        title: t.detail.title,
+        year: t.detail.year,
+        posterPath: t.detail.posterPath,
+        reason,
+        score: t.breakdown.score,
+        best: t.availability.best,
+        providers: t.availability.includedProviders,
+        imdb: t.ratings?.imdbRating ?? null,
+        tmdb: t.detail.tmdbRating ?? null,
+      });
+      if (results.length && usedAi) {
+        setBusy('Choosing the best fits…');
+        try {
+          const sel = await selectAndExplain(key!, ctx.settings.aiModel, text, intent, results, ctx.profile);
+          intro = sel.intro;
+          picks = sel.picks.map((p) => snap(p.title, p.reason));
+          if (sel.dropped) notes.push(`${sel.dropped} AI suggestion(s) were discarded because they weren't in the verified candidate list.`);
+        } catch (e) {
+          notes.push(`AI ranking unavailable (${(e as Error).message}). Showing locally ranked results.`);
+        }
+      }
+      if (!picks.length && results.length) {
+        intro = `Here are the best matches I found${usedAi ? '' : ' (local ranking, AI off)'}:`;
+        picks = results.slice(0, intent.count).map((t) => snap(t, t.explanation.slice(0, 2).join(' ')));
+      }
+      if (!results.length) {
+        intro = 'I couldn’t find anything that matches all of that on your services. Try relaxing a filter, or allow free-with-ads or rentals in Settings → Streaming Services.';
+      }
+      await push({ role: 'assistant', text: intro, picks, notes: Array.from(new Set(notes)), criteria: criteriaText, usedAi, intent });
+    } catch (e) {
+      await push({ role: 'assistant', text: `Sorry, that failed: ${(e as Error).message}`, notes });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: S.pad, flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ flex: 1 }}>
+          <Text style={T.h1}>Assistant</Text>
+          <Text style={T.small}>
+            {aiReady === null ? '' : aiReady ? 'AI-assisted · only real titles from TMDB, checked against your services' : 'AI off: built-in request parser. Add an Anthropic key in Settings to enable AI.'}
+          </Text>
+        </View>
+        {msgs.length > 0 && (
+          <Pressable
+            hitSlop={10}
+            onPress={() =>
+              Alert.alert('Clear conversation?', undefined, [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Clear', style: 'destructive', onPress: () => clearAssistantMessages().then(() => setMsgs([])) },
+              ])
+            }
+          >
+            <Ionicons name="trash-outline" size={22} color={C.muted} />
+          </Pressable>
+        )}
+      </View>
+      <FlatList
+        ref={list}
+        data={msgs}
+        keyExtractor={(_, i) => String(i)}
+        contentContainerStyle={{ padding: S.pad, paddingBottom: 20 }}
+        onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+        ListEmptyComponent={
+          <View>
+            <Text style={[T.body, { marginBottom: 12 }]}>Ask for anything. Every suggestion is a real title, filtered to your services and ranked by your taste.</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {EXAMPLES.map((e) => (
+                <Chip key={e} label={e} onPress={() => send(e)} />
+              ))}
+            </View>
+          </View>
+        }
+        renderItem={({ item }) => (item.role === 'user' ? <UserBubble text={item.text} /> : <AssistantBubble m={item} />)}
+        ListFooterComponent={
+          busy ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 }}>
+              <Ionicons name="sparkles" size={16} color={C.accent} />
+              <Text style={[T.small, { marginLeft: 6 }]}>{busy}</Text>
+            </View>
+          ) : undefined
+        }
+      />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', padding: 10, paddingBottom: 10, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.surface }}>
+        <Input value={input} onChangeText={setInput} placeholder="e.g. a dark thriller with a satisfying ending" multiline style={{ flex: 1, maxHeight: 110 }} onSubmitEditing={() => send()} />
+        <Pressable onPress={() => send()} disabled={!!busy || !input.trim()} style={({ pressed }) => ({ marginLeft: 8, backgroundColor: C.accent, borderRadius: 22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: busy || !input.trim() ? 0.4 : pressed ? 0.7 : 1 })}>
+          <Ionicons name="arrow-up" size={22} color="#1A1407" />
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+function UserBubble({ text }: { text: string }) {
+  return (
+    <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: `${C.accent}26`, borderColor: `${C.accent}66`, borderWidth: 1, borderRadius: 16, borderBottomRightRadius: 4, padding: 12, marginVertical: 8 }}>
+      <Text style={{ color: C.text, fontSize: 15 }}>{text}</Text>
+    </View>
+  );
+}
+
+function AssistantBubble({ m }: { m: Msg }) {
+  return (
+    <View style={{ marginVertical: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+        <Ionicons name="sparkles" size={14} color={C.accent} />
+        <Text style={[T.small, { marginLeft: 5 }]}>{m.usedAi ? 'AI-assisted' : 'Built-in'}{m.at ? ` · ${new Date(m.at).toLocaleString()}` : ''}</Text>
+      </View>
+      {m.text ? <Text style={[T.body, { color: C.text }]}>{m.text}</Text> : null}
+      {m.criteria ? (
+        <Pressable onPress={() => router.push('/search')}>
+          <Text style={[T.small, { marginTop: 4 }]}>Searched: {m.criteria}</Text>
+        </Pressable>
+      ) : null}
+      {m.notes?.map((n, i) => (
+        <Text key={i} style={[T.small, { color: C.warn, marginTop: 3 }]}>• {n}</Text>
+      ))}
+      {m.picks?.map((p) => (
+        <Pressable key={`${p.mediaType}:${p.id}`} onPress={() => openTitle(p.mediaType, p.id)} style={({ pressed }) => ({ flexDirection: 'row', marginTop: 10, backgroundColor: pressed ? C.cardHi : C.surface, borderRadius: 14, padding: 10, borderWidth: 1, borderColor: C.border })}>
+          <Poster path={p.posterPath} width={60} />
+          <View style={{ flex: 1, marginLeft: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+              <Text style={[T.h3, { flex: 1 }]} numberOfLines={2}>{p.title}{p.year ? ` (${p.year})` : ''}</Text>
+              <ScoreBadge score={p.score} />
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+              <AvailabilityPill cls={p.best} />
+              {p.providers.length ? <Text style={[T.small, { color: C.ok }]}>{p.providers.slice(0, 2).join(', ')}</Text> : null}
+              <Text style={T.small}>{p.imdb ? `IMDb ${p.imdb.toFixed(1)} · ` : ''}{p.tmdb ? `TMDB ${p.tmdb.toFixed(1)}` : ''}</Text>
+            </View>
+            <Text style={[T.small, { color: C.textDim, marginTop: 5 }]}>{p.reason}</Text>
+          </View>
+        </Pressable>
+      ))}
+      {m.picks?.length ? <Text style={[T.small, { marginTop: 6 }]}>Availability shown as of this answer; open a title for live data.</Text> : null}
+    </View>
+  );
+}

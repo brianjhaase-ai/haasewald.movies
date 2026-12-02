@@ -149,3 +149,37 @@ export function similarity(a: FeatureVec, b: FeatureVec): { sim: number; shared:
   shared.sort((p, q) => q.w - p.w);
   return { sim: den > 0 ? num / den : 0, shared: shared.map((s) => s.k) };
 }
+
+/**
+ * Suggest aspect tags from free-text feedback (simple phrase matching; the user confirms
+ * each suggestion, so nothing is inferred silently).
+ */
+export function suggestTags(text: string): string[] {
+  const t = ` ${text.toLowerCase()} `;
+  const out = new Set<string>();
+  const neg = /(bad|weak|poor|terrible|awful|disappoint|fell flat|hated|didn'?t like|boring|meh|rushed|unsatisf|stupid|dumb)/;
+  // Judge sentiment per clause, so "loved the acting but the ending fell flat" splits cleanly.
+  const clauses = t.split(/[.!?;,]|\bbut\b|\bhowever\b|\balthough\b|\bthough\b|\bwhile\b/);
+  const near = (word: RegExp, cond: RegExp) => {
+    const w = new RegExp(`(?:${word.source})`);
+    return clauses.some((c) => w.test(c) && cond.test(c.replace(w, ' ')));
+  };
+  if (/\bslow|\bdragg|\bplodding|\bboring/.test(t)) out.add('slow-pacing');
+  if (/\btoo long|\boverlong|\bcould have been shorter/.test(t)) out.add('too-long');
+  if (/\bending\b|\bfinale\b|\bconclusion\b/.test(t)) out.add(near(/ending|finale|conclusion/, neg) ? 'weak-ending' : 'satisfying-ending');
+  if (/\bacting\b|\bperformance|\bcast\b|\bacted\b/.test(t)) out.add(near(/acting|performances?|cast|acted/, neg) ? 'bad-acting' : 'great-acting');
+  if (/\bstory\b|\bplot\b|\bscript\b|\bwriting\b/.test(t) && !near(/story|plot|script|writing/, neg)) out.add('great-story');
+  if (/\bpredictable|\bsaw it coming|\bclich/.test(t)) out.add('predictable');
+  if (/\bconfus|\bhard to follow|\bmade no sense/.test(t)) out.add('confusing');
+  if (/\bcheesy|\bcorny/.test(t)) out.add('cheesy');
+  if (/\bviolen|\bgory|\bgore\b|\bbrutal/.test(t)) out.add('violent');
+  if (/\bromantici[sz]ed|\bglamori[sz]ed|\bsanitized|\bhollywood version/.test(t)) out.add('romanticized');
+  if (/\brealistic|\bgrounded|\bauthentic|\bbelievable/.test(t)) out.add('realistic');
+  if (/\bdark\b|\bgritty|\bbleak/.test(t)) out.add('dark-tone');
+  if (/\bfunny|\bhilarious|\blaugh/.test(t)) out.add('funny');
+  if (/\btense\b|\bsuspense|\bgripping|\bedge of my seat/.test(t)) out.add('tense');
+  if (/\btwist/.test(t)) out.add('twisty');
+  if (/\boriginal\b|\bfresh\b|\bunique\b/.test(t)) out.add('original');
+  if (/\bbeautiful|\bcinematograph|\bvisual|\bdirect(ion|ed)\b/.test(t) && !near(/beautiful|cinematograph\w*|visuals?|direct(?:ion|ed)/, neg)) out.add('great-direction');
+  return [...out];
+}

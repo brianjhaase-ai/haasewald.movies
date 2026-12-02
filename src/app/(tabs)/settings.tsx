@@ -1,0 +1,105 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import React from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AI_MODELS, getSettings, getSubscriptions, updateSettings } from '@/lib/db/repo';
+import { clearCache } from '@/lib/db';
+import { getSecret } from '@/lib/secrets';
+import { Card, Chip, SectionTitle, ToggleRow, type IconName } from '@/ui/components';
+import { useAsync } from '@/ui/hooks';
+import { C, S, T } from '@/ui/theme';
+import { Alert } from 'react-native';
+
+export default function Settings() {
+  const insets = useSafeAreaInsets();
+  const q = useAsync(
+    async () => {
+      const [settings, subs, tmdbKey, omdbKey, aiKey, saKey] = await Promise.all([
+        getSettings(),
+        getSubscriptions(),
+        getSecret('tmdb'),
+        getSecret('omdb'),
+        getSecret('anthropic'),
+        getSecret('rapidapi'),
+      ]);
+      return { settings, subs, keys: { tmdb: !!tmdbKey, omdb: !!omdbKey, ai: !!aiKey, sa: !!saKey } };
+    },
+    [],
+    ['settings', 'subscriptions', 'keys', 'restore'],
+  );
+  const d = q.data;
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: S.pad, paddingBottom: 40 }}>
+      <Text style={T.h1}>Settings</Text>
+
+      <SectionTitle>Streaming</SectionTitle>
+      <Item icon="tv-outline" title="Streaming Services" sub={d ? (d.subs.length ? d.subs.map((s) => s.name).join(', ') : 'None selected') : ''} onPress={() => router.push('/settings/services')} />
+
+      <SectionTitle>Personalization</SectionTitle>
+      <Item icon="person-circle-outline" title="Taste Profile" sub="See and correct what the app has learned" onPress={() => router.push('/settings/profile')} />
+      <Item icon="options-outline" title="Recommendation Weights" sub="How much each factor counts" onPress={() => router.push('/settings/weights')} />
+      <Item icon="star-half-outline" title="Rate Some Titles" sub="Quickly teach it your taste" onPress={() => router.push('/quickrate')} />
+      {d && (
+        <Card style={{ marginTop: 6 }}>
+          <Text style={T.h3}>Home & search defaults</Text>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            {(['movie', 'tv'] as const).map((m) => (
+              <Chip key={m} label={m === 'movie' ? 'Movies' : 'TV'} selected={d.settings.defaultMediaType === m} onPress={() => updateSettings({ defaultMediaType: m })} />
+            ))}
+          </View>
+        </Card>
+      )}
+
+      <SectionTitle>AI Assistant</SectionTitle>
+      {d && (
+        <Card>
+          <ToggleRow label="Use AI when a key is set" help={d.keys.ai ? 'Anthropic key configured' : 'No Anthropic key; the assistant uses the built-in parser'} value={d.settings.aiEnabled} onChange={(v) => updateSettings({ aiEnabled: v })} />
+          <Text style={[T.small, { marginTop: 10, marginBottom: 6 }]}>Model</Text>
+          {AI_MODELS.map((m) => (
+            <Pressable key={m.id} onPress={() => updateSettings({ aiModel: m.id })} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}>
+              <Ionicons name={d.settings.aiModel === m.id ? 'radio-button-on' : 'radio-button-off'} size={20} color={d.settings.aiModel === m.id ? C.accent : C.muted} />
+              <View style={{ marginLeft: 10, flex: 1 }}>
+                <Text style={{ color: C.text, fontWeight: '600' }}>{m.label}</Text>
+                <Text style={T.small}>{m.note}</Text>
+              </View>
+            </Pressable>
+          ))}
+          <Text style={[T.small, { marginTop: 6 }]}>
+            Sent to Anthropic per request: your message, a short summary of your taste profile (top likes/dislikes and up to 10 rated titles), and the candidate titles’ public metadata. Never your notes, history, or keys.
+          </Text>
+        </Card>
+      )}
+
+      <SectionTitle>Data</SectionTitle>
+      <Item icon="key-outline" title="API Keys" sub={d ? `TMDB ${d.keys.tmdb ? '✓' : '✗'} · OMDb ${d.keys.omdb ? '✓' : '–'} · Anthropic ${d.keys.ai ? '✓' : '–'} · Streaming Availability ${d.keys.sa ? '✓' : '–'}` : ''} onPress={() => router.push('/settings/keys')} />
+      <Item icon="cloud-download-outline" title="Backup & Restore" sub="Export or import your ratings, lists and settings" onPress={() => router.push('/settings/backup')} />
+      <Item
+        icon="refresh-outline"
+        title="Clear cached data"
+        sub="Forces fresh metadata and availability (keeps your data)"
+        onPress={() =>
+          Alert.alert('Clear cache?', 'Your ratings, lists and settings are kept.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Clear', onPress: () => clearCache().then(() => Alert.alert('Cache cleared')) },
+          ])
+        }
+      />
+      <Item icon="information-circle-outline" title="About & Data Sources" sub="Attribution, limitations, privacy" onPress={() => router.push('/settings/about')} />
+    </ScrollView>
+  );
+}
+
+function Item({ icon, title, sub, onPress }: { icon: IconName; title: string; sub?: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', padding: 14, marginBottom: 8, backgroundColor: pressed ? C.cardHi : C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border })}>
+      <Ionicons name={icon} size={22} color={C.accent} />
+      <View style={{ flex: 1, marginLeft: 12 }}>
+        <Text style={{ color: C.text, fontSize: 15, fontWeight: '600' }}>{title}</Text>
+        {sub ? <Text style={T.small} numberOfLines={2}>{sub}</Text> : null}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={C.muted} />
+    </Pressable>
+  );
+}

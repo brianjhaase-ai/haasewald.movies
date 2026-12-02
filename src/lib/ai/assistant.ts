@@ -252,3 +252,50 @@ export async function testAnthropicKey(apiKey: string, model: string): Promise<v
     throw mapError(e);
   }
 }
+
+const AnalysisSchema = z.object({
+  summary: z.string(),
+  suggestions: z.array(z.object({ feature: z.string(), direction: z.enum(['boost', 'reduce', 'mute']), reason: z.string() })),
+});
+
+export interface ProfileAnalysis {
+  summary: string;
+  suggestions: { feature: string; direction: 'boost' | 'reduce' | 'mute'; reason: string }[];
+}
+
+/**
+ * Optional AI read of the profile. Suggestions may only reference features that already
+ * exist in the profile; the user applies each one manually.
+ */
+export async function analyzeProfile(apiKey: string, model: string, p: Profile, feedbackNotes: string[]): Promise<ProfileAnalysis> {
+  const feats = Object.values(p.features)
+    .filter((f) => Math.abs(f.effective) > 0.05 || f.support > 1)
+    .sort((a, b) => Math.abs(b.effective) - Math.abs(a.effective))
+    .slice(0, 60);
+  const content = [
+    profileSummary(p),
+    `Features (key | weight | supporting titles):\n${feats.map((f) => `${f.feature} | ${f.effective.toFixed(2)} | +${f.positive.slice(0, 3).join(', ')} -${f.negative.slice(0, 3).join(', ')}`).join('\n')}`,
+    feedbackNotes.length ? `User's written feedback:\n${feedbackNotes.slice(0, 20).join('\n')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  const client = makeClient(apiKey);
+  try {
+    const res = await client.beta.messages.parse({
+      model,
+      max_tokens: 6000,
+      system:
+        'You review a movie taste profile learned from ratings. Write a short, plain summary (3-5 sentences) of what the user seems to like and dislike, grounded only in the data given. Then suggest at most 6 adjustments where the learned weights look like over-generalizations or contradict the written feedback. Each suggestion must use an exact feature key from the list.',
+      messages: [{ role: 'user', content }],
+      output_config: { format: betaZodOutputFormat(AnalysisSchema), effort: 'medium' },
+      ...fallbackParams(model),
+    });
+    if (res.stop_reason === 'refusal') throw new AiError('The AI declined this request.', 'refusal');
+    const out = res.parsed_output;
+    if (!out) throw new AiError('The AI returned an unreadable answer.', 'other');
+    const valid = new Set(Object.keys(p.features));
+    return { summary: out.summary, suggestions: out.suggestions.filter((s) => valid.has(s.feature)).slice(0, 6) };
+  } catch (e) {
+    throw mapError(e);
+  }
+}

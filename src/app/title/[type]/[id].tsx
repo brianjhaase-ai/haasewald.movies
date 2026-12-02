@@ -1,0 +1,227 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router, useLocalSearchParams } from 'expo-router';
+import React, { useState } from 'react';
+import { Linking, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { imageUrl } from '@/lib/api/tmdb';
+import { upsertUserTitle, type UserTitlePatch } from '@/lib/db/repo';
+import { enrich, getTitle, loadCtx, rememberFeatures, type TitleBundle } from '@/lib/engine';
+import { featureLabel, languageName } from '@/lib/recommend/features';
+import { WEIGHT_LABELS, type ScoreWeights } from '@/lib/recommend/score';
+import { streamingAvailability, tmdb } from '@/lib/services';
+import type { MediaType } from '@/lib/types';
+import { AvailabilityPanel } from '@/ui/AvailabilityPanel';
+import { Card, ErrorBox, IconButton, Loading, Poster, ScoreBadge, SectionTitle, TitleRow } from '@/ui/components';
+import { useAsync } from '@/ui/hooks';
+import { C, S, T } from '@/ui/theme';
+
+export default function TitleScreen() {
+  const params = useLocalSearchParams<{ type: string; id: string }>();
+  const mediaType = (params.type === 'tv' ? 'tv' : 'movie') as MediaType;
+  const id = parseInt(params.id, 10);
+  const { width } = useWindowDimensions();
+  const [force, setForce] = useState(0);
+  const [showBreakdown, setShowBreakdown] = useState(false);
+
+  const q = useAsync(
+    async () => {
+      const [bundle, hasSA] = await Promise.all([getTitle(mediaType, id, { force: force > 0 }), streamingAvailability.hasKey()]);
+      return { bundle, hasSA };
+    },
+    [mediaType, id, force],
+    ['user', 'subscriptions', 'settings', 'profile'],
+  );
+  const similar = useAsync(async () => {
+    const ctx = await loadCtx();
+    const recs = await tmdb.recommendations(mediaType, id).catch(() => []);
+    const list = recs.length ? recs : await tmdb.similar(mediaType, id).catch(() => []);
+    const enriched = await enrich(list.slice(0, 14), ctx);
+    return enriched.sort((a, b) => b.breakdown.score - a.breakdown.score);
+  }, [mediaType, id], ['subscriptions']);
+
+  if (q.loading && !q.data) return <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: 120 }}><Loading /></View>;
+  if (q.error) return <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: 100 }}><ErrorBox error={q.error} onRetry={q.reload} /></View>;
+  if (!q.data) return null;
+
+  const b: TitleBundle = q.data.bundle;
+  const d = b.detail;
+  const t = b.scored;
+  const u = t.user;
+  const trailer = d.videos.find((v) => v.type === 'Trailer') ?? d.videos[0];
+
+  const patch = async (p: Omit<UserTitlePatch, 'title'>) => {
+    await rememberFeatures(d);
+    await upsertUserTitle(d.mediaType, d.id, { title: d.title, posterPath: d.posterPath, year: d.year, ...p });
+  };
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: C.bg }}
+      contentContainerStyle={{ paddingBottom: 40 }}
+      refreshControl={<RefreshControl refreshing={false} onRefresh={() => setForce((f) => f + 1)} tintColor={C.accent} colors={[C.accent]} progressBackgroundColor={C.card} />}
+    >
+      <View style={{ height: width * 0.62 }}>
+        {d.backdropPath ? <Image source={{ uri: imageUrl(d.backdropPath, 'w1280') }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={200} /> : null}
+        <LinearGradient colors={['#09090D55', '#09090D00', '#09090DCC', C.bg]} locations={[0, 0.3, 0.8, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+      </View>
+
+      <View style={{ flexDirection: 'row', paddingHorizontal: S.pad, marginTop: -70 }}>
+        <Poster path={d.posterPath} width={112} style={{ borderWidth: 1, borderColor: C.border }} />
+        <View style={{ flex: 1, marginLeft: 14, justifyContent: 'flex-end' }}>
+          <Text style={T.h1} numberOfLines={3}>{d.title}</Text>
+          {d.originalTitle && d.originalTitle !== d.title ? <Text style={T.small}>{d.originalTitle}</Text> : null}
+          <Text style={[T.small, { marginTop: 4 }]}>
+            {[
+              d.year,
+              d.mediaType === 'tv' ? `TV · ${d.numberOfSeasons ?? '?'} season${d.numberOfSeasons === 1 ? '' : 's'}` : 'Movie',
+              d.runtime ? `${d.runtime} min${d.mediaType === 'tv' ? '/ep' : ''}` : null,
+              d.certification,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+          <Text style={[T.small, { color: C.textDim }]} numberOfLines={2}>{d.genres.map((g) => g.name).join(' · ')}</Text>
+        </View>
+      </View>
+
+      <View style={{ paddingHorizontal: S.pad, marginTop: 16 }}>
+        <AvailabilityPanel summary={b.availability} title={d.title} secondaryError={b.secondaryError} hasSecondaryKey={q.data.hasSA} />
+      </View>
+
+      {/* Your actions */}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: S.pad, marginTop: 14, gap: 6 }}>
+        <IconButton icon={u?.watchlist ? 'bookmark' : 'bookmark-outline'} label="Watchlist" active={!!u?.watchlist} onPress={() => patch({ watchlist: !u?.watchlist })} />
+        <IconButton icon={u?.watched ? 'eye' : 'eye-outline'} label="Watched" active={!!u?.watched} color={C.ok} onPress={() => patch({ watched: !u?.watched, watchlist: u?.watched ? u?.watchlist : false })} />
+        <IconButton icon={u?.thumb === 1 ? 'thumbs-up' : 'thumbs-up-outline'} label="Like" active={u?.thumb === 1} color={C.ok} onPress={() => patch({ thumb: u?.thumb === 1 ? 0 : 1 })} />
+        <IconButton icon={u?.thumb === -1 ? 'thumbs-down' : 'thumbs-down-outline'} label="Dislike" active={u?.thumb === -1} color={C.danger} onPress={() => patch({ thumb: u?.thumb === -1 ? 0 : -1 })} />
+        <IconButton icon={u?.favorite ? 'heart' : 'heart-outline'} label="Favorite" active={!!u?.favorite} color={C.danger} onPress={() => patch({ favorite: !u?.favorite })} />
+      </View>
+      <View style={{ flexDirection: 'row', paddingHorizontal: S.pad, marginTop: 8, gap: 8 }}>
+        <Pressable
+          onPress={() => router.push({ pathname: '/feedback/[type]/[id]', params: { type: d.mediaType, id: String(d.id) } })}
+          style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent, borderRadius: 12, paddingVertical: 12, opacity: pressed ? 0.8 : 1 })}
+        >
+          <Ionicons name="star" size={18} color="#1A1407" />
+          <Text style={{ color: '#1A1407', fontWeight: '800', marginLeft: 6 }}>
+            {u?.rating ? `Your rating: ${u.rating}/10` : 'Rate & give feedback'}
+          </Text>
+        </Pressable>
+        <IconButton icon={u?.notInterested ? 'ban' : 'ban-outline'} label="Not for me" active={!!u?.notInterested} color={C.warn} onPress={() => patch({ notInterested: !u?.notInterested })} />
+      </View>
+      {u?.notes ? <Text style={[T.small, { paddingHorizontal: S.pad, marginTop: 8 }]}>Your notes: {u.notes}</Text> : null}
+
+      {/* Ratings */}
+      <SectionTitle style={{ paddingHorizontal: S.pad }}>Ratings</SectionTitle>
+      <View style={{ flexDirection: 'row', paddingHorizontal: S.pad, gap: 10 }}>
+        <RatingBox label="IMDb" value={b.ratings?.imdbRating?.toFixed(1)} sub={b.ratings?.imdbVotes ? `${b.ratings.imdbVotes.toLocaleString()} votes` : b.ratingsError ?? (d.imdbId ? 'Add OMDb key' : 'No IMDb id')} />
+        <RatingBox label="TMDB" value={d.tmdbRating ? d.tmdbRating.toFixed(1) : undefined} sub={d.tmdbVotes ? `${d.tmdbVotes.toLocaleString()} votes` : '—'} />
+        {b.ratings?.rottenTomatoes ? <RatingBox label="Rotten Tomatoes" value={b.ratings.rottenTomatoes} sub="critics" /> : null}
+      </View>
+
+      {/* Why */}
+      <SectionTitle style={{ paddingHorizontal: S.pad }}>Why this score</SectionTitle>
+      <Card style={{ marginHorizontal: S.pad }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+          <ScoreBadge score={t.breakdown.score} />
+          <Text style={[T.h3, { marginLeft: 10 }]}>Personal match</Text>
+        </View>
+        {t.explanation.map((e, i) => (
+          <Text key={i} style={[T.body, { marginTop: 4 }]}>• {e}</Text>
+        ))}
+        <Pressable onPress={() => setShowBreakdown((s) => !s)}>
+          <Text style={{ color: C.accent, marginTop: 10, fontWeight: '600' }}>{showBreakdown ? 'Hide' : 'Show'} score breakdown</Text>
+        </Pressable>
+        {showBreakdown && (
+          <View style={{ marginTop: 8 }}>
+            {(Object.keys(t.breakdown.components) as (keyof ScoreWeights)[]).map((k) => (
+              <View key={k} style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 3 }}>
+                <Text style={[T.small, { width: 150 }]}>{WEIGHT_LABELS[k].label}</Text>
+                <View style={{ flex: 1, height: 6, backgroundColor: C.card, borderRadius: 3 }}>
+                  <View style={{ width: `${Math.round(t.breakdown.components[k] * 100)}%`, height: 6, borderRadius: 3, backgroundColor: k === 'dislike' ? C.danger : C.accent }} />
+                </View>
+                <Text style={[T.small, { width: 36, textAlign: 'right' }]}>{Math.round(t.breakdown.components[k] * 100)}</Text>
+              </View>
+            ))}
+            {t.breakdown.contributions.slice(0, 8).map((c) => (
+              <Text key={c.feature} style={[T.small, { color: c.value > 0 ? C.ok : C.danger }]}>
+                {c.value > 0 ? '+' : '−'} {featureLabel(c.feature)} ({c.feature.split(':')[0]})
+              </Text>
+            ))}
+          </View>
+        )}
+      </Card>
+
+      {/* Overview */}
+      <SectionTitle style={{ paddingHorizontal: S.pad }}>Story</SectionTitle>
+      <View style={{ paddingHorizontal: S.pad }}>
+        {d.tagline ? <Text style={[T.body, { fontStyle: 'italic', color: C.text, marginBottom: 6 }]}>“{d.tagline}”</Text> : null}
+        <Text style={T.body}>{d.overview || 'No synopsis available.'}</Text>
+        {trailer && (
+          <Pressable
+            onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${trailer.key}`).catch(() => {})}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', marginTop: 12, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Ionicons name="play-circle" size={28} color={C.accent} />
+            <Text style={{ color: C.text, fontWeight: '700', marginLeft: 8 }}>Watch trailer</Text>
+          </Pressable>
+        )}
+      </View>
+
+      {/* People */}
+      <SectionTitle style={{ paddingHorizontal: S.pad }}>Credits</SectionTitle>
+      <View style={{ paddingHorizontal: S.pad }}>
+        {d.directors.length ? <Credit label="Director" names={d.directors.map((p) => p.name)} /> : null}
+        {d.creators.length ? <Credit label="Created by" names={d.creators.map((p) => p.name)} /> : null}
+        {d.writers.length ? <Credit label="Writers" names={d.writers.map((p) => `${p.name}${p.role && p.role !== 'Writer' && p.role !== 'Screenplay' ? ` (${p.role})` : ''}`)} /> : null}
+        {d.cast.length ? <Credit label="Cast" names={d.cast.slice(0, 10).map((p) => (p.role ? `${p.name} as ${p.role}` : p.name))} /> : null}
+        <Credit label="Language" names={[d.originalLanguage ? languageName(d.originalLanguage) : '', ...d.spokenLanguages].filter((x, i, a) => x && a.indexOf(x) === i)} />
+        {d.originCountries.length ? <Credit label="Country" names={d.originCountries} /> : null}
+        {d.releaseDate ? <Credit label={d.mediaType === 'tv' ? 'First aired' : 'Released'} names={[d.releaseDate]} /> : null}
+        {d.keywords.length ? <Credit label="Themes" names={d.keywords.slice(0, 12).map((k) => k.name)} /> : null}
+      </View>
+
+      {d.mediaType === 'tv' && d.seasons?.length ? (
+        <>
+          <SectionTitle style={{ paddingHorizontal: S.pad }}>Seasons</SectionTitle>
+          <View style={{ paddingHorizontal: S.pad }}>
+            {d.seasons
+              .filter((s) => s.seasonNumber > 0)
+              .map((s) => (
+                <Text key={s.seasonNumber} style={[T.body, { marginBottom: 2 }]}>
+                  {s.name} · {s.episodeCount} episodes{s.airDate ? ` · ${s.airDate.slice(0, 4)}` : ''}
+                </Text>
+              ))}
+            {d.numberOfEpisodes ? <Text style={T.small}>{d.numberOfEpisodes} episodes total</Text> : null}
+          </View>
+        </>
+      ) : null}
+
+      <View style={{ marginTop: 26 }}>
+        {similar.loading && !similar.data ? <Loading label="Finding similar titles…" /> : null}
+        {similar.data?.length ? <TitleRow title="More Like This" subtitle="TMDB recommendations, ranked for you" items={similar.data} /> : null}
+      </View>
+      <Text style={[T.small, { textAlign: 'center', paddingHorizontal: S.pad }]}>Pull down to refresh data. Metadata: TMDB. Availability: JustWatch.</Text>
+    </ScrollView>
+  );
+}
+
+function RatingBox({ label, value, sub }: { label: string; value?: string; sub: string }) {
+  return (
+    <Card style={{ flex: 1, padding: 12 }}>
+      <Text style={T.label}>{label}</Text>
+      <Text style={{ color: value ? C.text : C.muted, fontSize: 22, fontWeight: '800', marginTop: 4 }}>{value ?? '—'}</Text>
+      <Text style={T.small} numberOfLines={2}>{sub}</Text>
+    </Card>
+  );
+}
+
+function Credit({ label, names }: { label: string; names: string[] }) {
+  if (!names.length) return null;
+  return (
+    <View style={{ flexDirection: 'row', marginBottom: 8 }}>
+      <Text style={[T.small, { width: 92 }]}>{label}</Text>
+      <Text style={[T.body, { flex: 1, fontSize: 14 }]}>{names.join(', ')}</Text>
+    </View>
+  );
+}

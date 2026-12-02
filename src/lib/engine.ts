@@ -273,6 +273,7 @@ export function matchesCriteria(t: ScoredTitle, c: SearchCriteria, ctx: Ctx, all
   if (c.watched === 'unwatched' && u?.watched) return false;
   if (c.watched === 'watched' && !u?.watched) return false;
   if (u?.notInterested && c.watched !== 'watched' && !c.onlyWatchlist) return false;
+  if (c.minScore && t.breakdown.score < c.minScore) return false;
   if (!c.anyAvailability && !isWatchable(t.availability, allowed)) return false;
   if (c.providerIds?.length && !c.anyAvailability) {
     const ok = t.availability.offers.some((o) => allowed.has(o.cls) && c.providerIds!.includes(o.providerId));
@@ -521,7 +522,6 @@ export async function buildHome(): Promise<{ rows: HomeRow[]; notes: string[] }>
   const ctx = await loadCtx();
   const mt: MediaType = ctx.settings.defaultMediaType === 'tv' ? 'tv' : 'movie';
   const base: SearchCriteria = { mediaType: mt, watched: 'unwatched', sort: 'personal' };
-  const year = new Date().getFullYear();
   const notes: string[] = [];
   const rows: HomeRow[] = [];
   const safe = async (fn: () => Promise<HomeRow | null>) => {
@@ -613,6 +613,5 @@ export async function buildHome(): Promise<{ rows: HomeRow[]; notes: string[] }>
     return { id: 'watchlist', title: 'From Your Watchlist', subtitle: 'Streaming on your services now', items: sortResults(watchable).slice(0, 20) };
   });
 
-  void year;
   return { rows, notes };
 }

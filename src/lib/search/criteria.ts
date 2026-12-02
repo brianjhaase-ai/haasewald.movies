@@ -32,6 +32,7 @@ export interface SearchCriteria {
   onlyFavorites?: boolean;
   recentDays?: number; // released within N days
   sort?: SortKey;
+  minScore?: number; // personalized score threshold (0-100)
   similarTo?: { mediaType: MediaType; id: number; title?: string }[];
   limit?: number;
 }
@@ -136,6 +137,10 @@ export function describeCriteria(c: SearchCriteria, genreName: (id: number) => s
   if (c.language) parts.push(`lang ${c.language}`);
   if (c.certification) parts.push(c.certification);
   if (c.similarTo?.length) parts.push(`like ${c.similarTo.map((s) => s.title ?? s.id).join(', ')}`);
+  if (c.minScore) parts.push(`match ${c.minScore}+`);
+  if (c.onlyWatchlist) parts.push('watchlist');
+  if (c.onlyFavorites) parts.push('favorites');
+  if (c.recentDays) parts.push(`last ${c.recentDays} days`);
   if (c.watched === 'unwatched') parts.push('unwatched');
   if (c.anyAvailability) parts.push('any availability');
   return parts.join(' · ') || 'All titles';
