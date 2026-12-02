@@ -27,10 +27,11 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={tab('Home', 'home-outline', 'home')} />
       <Tabs.Screen name="search" options={tab('Search', 'search-outline', 'search')} />
-      <Tabs.Screen name="assistant" options={tab('Assistant', 'sparkles-outline', 'sparkles')} />
+      {/* Assistant opens from Home ("Ask for something specific"); it has no tab of its own. */}
+      <Tabs.Screen name="assistant" options={{ href: null, title: 'Assistant' }} />
       <Tabs.Screen name="watchlist" options={tab('Watchlist', 'bookmark-outline', 'bookmark')} />
       <Tabs.Screen name="library" options={tab('Seen', 'eye-outline', 'eye')} />
-      <Tabs.Screen name="settings" options={tab('Settings', 'settings-outline', 'settings')} />
+      <Tabs.Screen name="settings" options={tab('Profile', 'person-circle-outline', 'person-circle')} />
     </Tabs>
   );
 }

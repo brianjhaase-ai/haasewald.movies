@@ -43,13 +43,27 @@ export function AvailabilityPill({ cls, compact }: { cls: AvailabilityClass; com
   );
 }
 
-/** Personal match score, shown as "86% match". */
+/** Words for a match score (the exact percentage is always shown too). */
+export function matchWord(score: number): string {
+  if (score >= 90) return 'Excellent match';
+  if (score >= 80) return 'Strong match';
+  if (score >= 70) return 'Good match';
+  if (score >= 55) return 'Fair match';
+  return 'Weak match';
+}
+
+/** Match colors are gold (green is reserved for "on your services"). */
+export function matchColor(score: number): string {
+  return score >= 70 ? C.accent : score >= 55 ? '#C9A45A' : C.muted;
+}
+
+/** Personal match score: "92% · Excellent match" (compact: "92% match"). */
 export function ScoreBadge({ score, compact }: { score: number; compact?: boolean }) {
-  const color = score >= 70 ? C.ok : score >= 50 ? C.accent : C.muted;
+  const color = matchColor(score);
   return (
-    <View style={[styles.score, { backgroundColor: `${color}1A` }]} accessibilityLabel={`${score} percent match`}>
+    <View style={[styles.score, { backgroundColor: `${color}1F` }]} accessibilityLabel={`${score} percent, ${matchWord(score)}`}>
       <Text style={[styles.scoreText, { color }]}>
-        {score}%{compact ? '' : <Text style={[styles.scoreLabel, { color }]}> match</Text>}
+        {score}%<Text style={[styles.scoreLabel, { color }]}>{compact ? ' match' : ` · ${matchWord(score)}`}</Text>
       </Text>
     </View>
   );
@@ -106,7 +120,7 @@ export function TitleCard({ t, width = 128 }: { t: ScoredTitle; width?: number; 
       <View style={{ marginTop: 4 }}>
         <ProviderBadge t={t} compact />
       </View>
-      <Text style={[styles.cardMeta, { color: t.breakdown.score >= 70 ? C.ok : t.breakdown.score >= 50 ? C.accent : C.muted }]}>
+      <Text style={[styles.cardMeta, { color: matchColor(t.breakdown.score) }]}>
         {t.breakdown.score}% match
         <Text style={styles.cardMeta}>{d.year ? `  ·  ${d.year}` : ''}</Text>
       </Text>
@@ -144,8 +158,9 @@ export function TitleRow({ title, subtitle, items, onMore }: { title: string; su
 /** Small "seen" eye on a poster. */
 export function SeenMark() {
   return (
-    <View style={styles.seenMark}>
-      <Ionicons name="eye" size={12} color="#09090D" />
+    <View style={styles.seenMark} accessibilityLabel="Seen">
+      <Ionicons name="checkmark" size={13} color="#09090D" />
+      <Text style={styles.seenMarkText}>Seen</Text>
     </View>
   );
 }
@@ -174,9 +189,9 @@ export function SeenButton({ t }: { t: ScoredTitle }) {
     } else apply(!seen);
   };
   return (
-    <Pressable onPress={toggle} disabled={busy} hitSlop={8} style={({ pressed }) => [styles.seenButton, seen && styles.seenButtonOn, pressed && { opacity: 0.6 }]}>
-      <Ionicons name={seen ? 'eye' : 'eye-outline'} size={14} color={seen ? C.ok : C.textDim} />
-      <Text style={[styles.seenButtonText, seen && { color: C.ok }]}>{seen ? 'Seen' : 'Seen it?'}</Text>
+    <Pressable onPress={toggle} disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel={seen ? 'Seen. Tap to mark not seen' : 'Mark as seen'} style={({ pressed }) => [styles.seenButton, seen && styles.seenButtonOn, pressed && { opacity: 0.6 }]}>
+      <Ionicons name={seen ? 'checkmark' : 'eye-outline'} size={15} color={seen ? '#09090D' : C.textDim} />
+      <Text style={[styles.seenButtonText, seen && { color: '#09090D' }]}>{seen ? 'Seen' : 'Seen it?'}</Text>
     </Pressable>
   );
 }
@@ -221,10 +236,12 @@ export function TitleListItem({ t, right, footer }: { t: ScoredTitle; right?: Re
 }
 
 export function RatingsInline({ t }: { t: ScoredTitle }) {
+  // One rating in lists (IMDb when known, otherwise TMDB); the title page shows both.
+  const imdb = t.ratings?.imdbRating;
+  const text = imdb != null ? `IMDb ${imdb.toFixed(1)}` : t.detail.tmdbRating ? `TMDB ${t.detail.tmdbRating.toFixed(1)}` : '';
   return (
-    <Text style={T.small}>
-      {t.ratings?.imdbRating != null ? `IMDb ${t.ratings.imdbRating.toFixed(1)} · ` : ''}
-      {t.detail.tmdbRating ? `TMDB ${t.detail.tmdbRating.toFixed(1)}` : ''}
+    <Text style={T.small} numberOfLines={1}>
+      {text}
     </Text>
   );
 }
@@ -395,25 +412,26 @@ export function Notes({ notes }: { notes: string[] }) {
 
 const styles = StyleSheet.create({
   posterFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  seenMark: { position: 'absolute', top: 6, left: 6, backgroundColor: C.ok, borderRadius: 10, padding: 4 },
-  seenButton: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: C.border, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 4, backgroundColor: C.card },
-  seenButtonOn: { borderColor: C.ok, backgroundColor: `${C.ok}1F` },
-  seenButtonText: { color: C.textDim, fontSize: 11, fontWeight: '700', marginLeft: 3 },
+  seenMark: { position: 'absolute', top: 6, left: 6, flexDirection: 'row', alignItems: 'center', backgroundColor: C.ok, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 3, gap: 2 },
+  seenMarkText: { color: '#09090D', fontSize: 11.5, fontWeight: '800' },
+  seenButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 32, minWidth: 76, borderWidth: 1, borderColor: C.border, borderRadius: 999, paddingHorizontal: 9, backgroundColor: C.card },
+  seenButtonOn: { borderColor: C.ok, backgroundColor: C.ok },
+  seenButtonText: { color: C.textDim, fontSize: 12, fontWeight: '800', marginLeft: 3 },
   poster: { borderRadius: 8, backgroundColor: C.card, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF1A' },
   pill: { flexDirection: 'row', alignItems: 'center', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
   providerBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%' },
   providerLogo: { width: 18, height: 18, borderRadius: 4 },
   providerText: { fontSize: 13, fontWeight: '600', flexShrink: 1 },
-  scoreLabel: { fontSize: 11, fontWeight: '500' },
+  scoreLabel: { fontSize: 12, fontWeight: '600' },
   dot: { width: 7, height: 7, borderRadius: 4 },
   pillText: { fontSize: 11, fontWeight: '700', marginLeft: 5 },
   score: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' },
-  scoreText: { fontSize: 12, fontWeight: '800' },
+  scoreText: { fontSize: 13, fontWeight: '800' },
   cardTitle: { color: C.text, fontSize: 13.5, fontWeight: '600', marginTop: 9, lineHeight: 18 },
-  cardMeta: { color: C.muted, fontSize: 11.5, fontWeight: '600', marginTop: 3 },
+  cardMeta: { color: C.muted, fontSize: 12, fontWeight: '600', marginTop: 3 },
   rowHeader: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: S.pad, marginBottom: 12 },
   listItem: { flexDirection: 'row', padding: 12, marginHorizontal: S.pad, marginBottom: 10, backgroundColor: C.surface, borderRadius: 16 },
-  chip: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface },
+  chip: { flexDirection: 'row', alignItems: 'center', minHeight: 36, paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface },
   chipText: { color: C.textDim, fontSize: 13, fontWeight: '600' },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 12 },
   iconButton: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10, minWidth: 56, backgroundColor: C.surface },

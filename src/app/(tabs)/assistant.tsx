@@ -149,8 +149,17 @@ export default function Assistant() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior="padding">
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: S.pad, flexDirection: 'row', alignItems: 'center' }}>
+        <Pressable
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Back to Home"
+          style={{ marginRight: 10, padding: 4 }}
+        >
+          <Ionicons name="chevron-back" size={26} color={C.text} />
+        </Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={T.h1}>Assistant</Text>
+          <Text style={T.h1}>Ask</Text>
           <Text style={T.small}>
             {aiReady === null ? '' : aiReady ? 'AI-assisted · only real titles from TMDB, checked against your services' : 'AI off: built-in request parser. Add an Anthropic key in Settings to enable AI.'}
           </Text>
@@ -158,6 +167,8 @@ export default function Assistant() {
         {msgs.length > 0 && (
           <Pressable
             hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Clear conversation"
             onPress={() =>
               Alert.alert('Clear conversation?', undefined, [
                 { text: 'Cancel', style: 'cancel' },
@@ -197,7 +208,7 @@ export default function Assistant() {
       />
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', padding: 10, paddingBottom: 10, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.surface }}>
         <Input value={input} onChangeText={setInput} placeholder="e.g. a dark thriller with a satisfying ending" multiline style={{ flex: 1, maxHeight: 110 }} onSubmitEditing={() => send()} />
-        <Pressable onPress={() => send()} disabled={!!busy || !input.trim()} style={({ pressed }) => ({ marginLeft: 8, backgroundColor: C.accent, borderRadius: 22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: busy || !input.trim() ? 0.4 : pressed ? 0.7 : 1 })}>
+        <Pressable onPress={() => send()} accessibilityRole="button" accessibilityLabel="Send" disabled={!!busy || !input.trim()} style={({ pressed }) => ({ marginLeft: 8, backgroundColor: C.accent, borderRadius: 22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: busy || !input.trim() ? 0.4 : pressed ? 0.7 : 1 })}>
           <Ionicons name="arrow-up" size={22} color="#1A1407" />
         </Pressable>
       </View>

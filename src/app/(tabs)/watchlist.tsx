@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, SectionList, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { allowedClasses, isWatchable } from '@/lib/availability';
@@ -12,7 +12,7 @@ import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
 
 type Sort = 'added' | 'score' | 'rating' | 'runtime' | 'title';
-type Filter = 'all' | 'now' | 'movie' | 'tv';
+type Filter = 'all' | 'movie' | 'tv';
 
 export default function Watchlist() {
   const insets = useSafeAreaInsets();
@@ -35,7 +35,6 @@ export default function Watchlist() {
   const shown = useMemo(() => {
     if (!q.data) return [];
     let list: ScoredTitle[] = q.data.items;
-    if (filter === 'now') list = list.filter((t) => isWatchable(t.availability, q.data!.allowed));
     if (filter === 'movie' || filter === 'tv') list = list.filter((t) => t.detail.mediaType === filter);
     const by: Record<Sort, (a: ScoredTitle, b: ScoredTitle) => number> = {
       added: (a, b) => (b.user?.watchlistAddedAt ?? '').localeCompare(a.user?.watchlistAddedAt ?? ''),
@@ -47,24 +46,49 @@ export default function Watchlist() {
     return [...list].sort(by[sort]);
   }, [q.data, sort, filter]);
 
+  // Group by what you can do tonight: watch now, needs another service, rent/buy, or not streaming.
+  const sections = useMemo(() => {
+    if (!q.data) return [];
+    const groups: { key: string; title: string; data: ScoredTitle[] }[] = [
+      { key: 'now', title: 'On your services', data: [] },
+      { key: 'other', title: 'On other services', data: [] },
+      { key: 'pay', title: 'Rent or buy', data: [] },
+      { key: 'none', title: 'Not streaming right now', data: [] },
+    ];
+    for (const t of shown) {
+      const b = t.availability.best;
+      const g = isWatchable(t.availability, q.data.allowed) ? 0 : b === 'rent' || b === 'buy' ? 2 : b === 'unknown' ? 3 : 1;
+      groups[g].data.push(t);
+    }
+    return groups.filter((g) => g.data.length);
+  }, [shown, q.data]);
+
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: insets.top + 8 }}>
       <Text style={[T.h1, { paddingHorizontal: S.pad }]}>Watchlist</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 10 }} contentContainerStyle={{ paddingHorizontal: S.pad, gap: 6 }}>
-        {(['all', 'now', 'movie', 'tv'] as Filter[]).map((f) => (
-          <Chip key={f} label={{ all: 'All', now: 'On my services now', movie: 'Movies', tv: 'TV' }[f]} selected={filter === f} onPress={() => setFilter(f)} />
+      <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: S.pad, marginTop: 12 }}>
+        {(['all', 'movie', 'tv'] as Filter[]).map((f) => (
+          <Chip key={f} label={{ all: 'All', movie: 'Movies', tv: 'TV' }[f]} selected={filter === f} onPress={() => setFilter(f)} />
         ))}
-      </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 8, marginBottom: 8 }} contentContainerStyle={{ paddingHorizontal: S.pad, gap: 6 }}>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 10, marginBottom: 4 }} contentContainerStyle={{ paddingHorizontal: S.pad, gap: 6, alignItems: 'center' }}>
+        <Text style={[T.label, { marginRight: 4 }]}>Sort</Text>
         {(['added', 'score', 'rating', 'runtime', 'title'] as Sort[]).map((s) => (
-          <Chip key={s} icon="swap-vertical" label={{ added: 'Recently added', score: 'Best match', rating: 'Rating', runtime: 'Shortest', title: 'A–Z' }[s]} selected={sort === s} onPress={() => setSort(s)} />
+          <Chip key={s} label={{ added: 'Recently added', score: 'Best match', rating: 'Rating', runtime: 'Shortest', title: 'A–Z' }[s]} selected={sort === s} onPress={() => setSort(s)} />
         ))}
       </ScrollView>
       {q.loading && !q.data && <Loading label="Checking where your watchlist is streaming…" />}
       {q.error && <ErrorBox error={q.error} onRetry={q.reload} />}
-      <FlatList
-        data={shown}
+      <SectionList
+        sections={sections}
         keyExtractor={(t) => t.key}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) => (
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', paddingHorizontal: S.pad, paddingTop: 16, paddingBottom: 8 }}>
+            <Text style={[T.h3, { color: section.key === 'now' ? C.ok : C.text }]}>{section.title}</Text>
+            <Text style={[T.small, { marginLeft: 8 }]}>{section.data.length}</Text>
+          </View>
+        )}
         renderItem={({ item }) => (
           <TitleListItem
             t={item}

@@ -9,7 +9,7 @@ import { imageUrl } from '@/lib/api/tmdb';
 import { upsertUserTitle } from '@/lib/db/repo';
 import { loadCtx, rememberFeatures, runSearch, setSeen, sortResults, type ScoredTitle } from '@/lib/engine';
 import type { MediaType } from '@/lib/types';
-import { AvailabilityPill, Chip, Empty, ErrorBox, Loading, ScoreBadge, openTitle } from '@/ui/components';
+import { Chip, Empty, ErrorBox, Loading, ProviderBadge, ScoreBadge, openTitle } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
 
@@ -86,7 +86,7 @@ export default function Pick() {
       {t && (
         <View style={{ marginTop: 14, backgroundColor: C.surface, borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: C.border }}>
           <Pressable onPress={() => openTitle(t.detail.mediaType, t.detail.id)}>
-            <View style={{ height: (width - S.pad * 2) * 1.1 }}>
+            <View style={{ height: (width - S.pad * 2) * 1.28 }}>
               <Image
                 source={{ uri: imageUrl(t.detail.posterPath ?? t.detail.backdropPath, 'w780') }}
                 style={{ width: '100%', height: '100%' }}
@@ -95,13 +95,13 @@ export default function Pick() {
               />
               <LinearGradient colors={['#09090D00', '#09090DEE']} locations={[0.5, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
               <View style={{ position: 'absolute', left: 14, right: 14, bottom: 12 }}>
-                <Text style={T.h1} numberOfLines={2}>{t.detail.title}</Text>
+                <Text style={[T.label, { color: C.accent }]}>Pick {index + 1} of {list.length}</Text>
+                <Text style={[T.display, { marginTop: 4 }]} numberOfLines={2}>{t.detail.title}</Text>
                 <Text style={[T.small, { color: C.textDim }]}>
                   {[t.detail.year, t.detail.runtime ? `${t.detail.runtime} min` : null, t.detail.genres.slice(0, 3).map((g) => g.name).join(' · ')].filter(Boolean).join(' · ')}
                 </Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
-                  <AvailabilityPill cls={t.availability.best} />
-                  {t.availability.includedProviders[0] ? <Text style={[T.small, { color: C.ok, fontWeight: '700' }]}>{t.availability.includedProviders[0]}</Text> : null}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+                  <ProviderBadge t={t} />
                   <ScoreBadge score={t.breakdown.score} />
                 </View>
               </View>
@@ -109,10 +109,14 @@ export default function Pick() {
           </Pressable>
           <View style={{ padding: 14 }}>
             <Text style={T.body} numberOfLines={4}>{t.detail.overview}</Text>
-            {t.explanation[0] ? <Text style={[T.small, { marginTop: 8, color: C.textDim }]}>{t.explanation[0]}</Text> : null}
-            <Text style={[T.small, { marginTop: 6 }]}>
-              {index + 1} of {list.length}
-            </Text>
+            {t.explanation[0] ? (
+              <View style={{ marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: `${C.accent}12` }}>
+                <Text style={[T.label, { color: C.accent, marginBottom: 4 }]}>Why this pick</Text>
+                <Text style={[T.small, { color: C.textDim }]} numberOfLines={3}>
+                  {t.explanation[0]}
+                </Text>
+              </View>
+            ) : null}
           </View>
           <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.border }}>
             <PickButton icon="close" label="Not tonight" color={C.muted} onPress={notTonight} />
@@ -131,9 +135,9 @@ export default function Pick() {
 
 function PickButton({ icon, label, color, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; color: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 14, opacity: pressed ? 0.6 : 1 })}>
-      <Ionicons name={icon} size={24} color={color} />
-      <Text style={{ color, fontSize: 12, fontWeight: '700', marginTop: 3 }}>{label}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 72, paddingVertical: 14, opacity: pressed ? 0.6 : 1 })}>
+      <Ionicons name={icon} size={26} color={color} />
+      <Text style={{ color, fontSize: 13, fontWeight: '700', marginTop: 4 }}>{label}</Text>
     </Pressable>
   );
 }

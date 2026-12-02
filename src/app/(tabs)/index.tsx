@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { imageUrl } from '@/lib/api/tmdb';
@@ -42,7 +42,7 @@ export default function Home() {
     >
       {hero ? (
         <Pressable onPress={() => openTitle(hero.detail.mediaType, hero.detail.id)}>
-          <View style={{ height: width * 1.0 }}>
+          <View style={{ height: Math.min(width * 0.82, 360) }}>
             <Image source={{ uri: imageUrl(hero.detail.backdropPath ?? hero.detail.posterPath, 'w1280') }} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" transition={250} />
             <LinearGradient colors={['#09090D00', '#09090D66', '#09090DEE', C.bg]} locations={[0, 0.45, 0.82, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
             <View style={{ position: 'absolute', top: insets.top + 12, left: S.pad, right: S.pad, flexDirection: 'row', alignItems: 'center' }}>
@@ -91,16 +91,33 @@ export default function Home() {
         </Pressable>
       )}
 
-      <Pressable onPress={() => router.push('/pick')}>
-        <Card style={{ marginHorizontal: S.pad, marginBottom: 14, flexDirection: 'row', alignItems: 'center', borderColor: `${C.accent}88` }}>
-          <Ionicons name="shuffle" size={26} color={C.accent} />
+      {/* Primary discovery actions */}
+      <View style={{ marginHorizontal: S.pad, marginBottom: 16, gap: 10 }}>
+        <Pressable
+          onPress={() => router.push('/pick')}
+          accessibilityRole="button"
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', backgroundColor: C.accent, borderRadius: 16, paddingVertical: 16, paddingHorizontal: 18, opacity: pressed ? 0.85 : 1 })}
+        >
+          <Ionicons name="shuffle" size={24} color="#1A1407" />
           <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={T.h3}>Pick Something for Tonight</Text>
-            <Text style={T.small}>Your best unseen matches, one at a time</Text>
+            <Text style={{ color: '#1A1407', fontSize: 17, fontWeight: '800' }}>Pick Something for Tonight</Text>
+            <Text style={{ color: '#3A2C0E', fontSize: 13, fontWeight: '500', marginTop: 1 }}>Your best unseen matches, one at a time</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color="#1A1407" />
+        </Pressable>
+        <Pressable
+          onPress={() => router.push('/assistant')}
+          accessibilityRole="button"
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', backgroundColor: C.surface, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF1A', opacity: pressed ? 0.8 : 1 })}
+        >
+          <Ionicons name="sparkles-outline" size={22} color={C.accent} />
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={{ color: C.text, fontSize: 15.5, fontWeight: '700' }}>Ask for something specific</Text>
+            <Text style={T.small}>“A gritty western under two hours”</Text>
           </View>
           <Ionicons name="chevron-forward" size={20} color={C.muted} />
-        </Card>
-      </Pressable>
+        </Pressable>
+      </View>
       {people.data?.length ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: S.pad, marginBottom: 10, flexWrap: 'wrap' }}>
           <Text style={[T.label, { marginRight: 4 }]}>For</Text>

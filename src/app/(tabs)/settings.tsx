@@ -33,17 +33,19 @@ export default function Settings() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingTop: insets.top + 8, paddingHorizontal: S.pad, paddingBottom: 40 }}>
-      <Text style={T.h1}>Settings</Text>
+      <Text style={T.h1}>Profile</Text>
 
       <SectionTitle>Streaming</SectionTitle>
       <Item icon="tv-outline" title="Streaming Services" sub={d ? (d.subs.length ? Array.from(new Set(d.subs.map((s) => displayServiceName(s.name)))).join(', ') : 'None selected') : ''} onPress={() => router.push('/settings/services')} />
 
-      <SectionTitle>Personalization</SectionTitle>
+      <SectionTitle>Household & Taste</SectionTitle>
       <Item icon="people-outline" title="Household" sub="Add someone you watch with; recommend for both of you" onPress={() => router.push('/settings/household')} />
       <Item icon="person-circle-outline" title="Taste Profile" sub="See and correct what the app has learned" onPress={() => router.push('/settings/profile')} />
-      <Item icon="options-outline" title="Recommendation Weights" sub="How much each factor counts" onPress={() => router.push('/settings/weights')} />
       <Item icon="eye-outline" title="Mark What You’ve Seen" sub="Quickly mark and rate movies you’ve watched" onPress={() => router.push('/quickrate')} />
       <Item icon="cloud-upload-outline" title="Import from IMDb or Letterboxd" sub="Bring in ratings, watched and watchlist" onPress={() => router.push('/settings/import')} />
+
+      <SectionTitle>Recommendations</SectionTitle>
+      <Item icon="options-outline" title="Recommendation Weights" sub="How much each factor counts" onPress={() => router.push('/settings/weights')} />
       {d && (
         <Card style={{ marginTop: 6 }}>
           <Text style={T.h3}>Home & search defaults</Text>
@@ -55,9 +57,11 @@ export default function Settings() {
         </Card>
       )}
 
-      <SectionTitle>AI Assistant</SectionTitle>
+      <SectionTitle>App</SectionTitle>
+      <Item icon="key-outline" title="API Keys" sub={d ? `TMDB ${d.keys.tmdb ? '✓' : '✗'} · OMDb ${d.keys.omdb ? '✓' : '–'} · Anthropic ${d.keys.ai ? '✓' : '–'} · Streaming Availability ${d.keys.sa ? '✓' : '–'}` : ''} onPress={() => router.push('/settings/keys')} />
       {d && (
-        <Card>
+        <Card style={{ marginBottom: 8 }}>
+          <Text style={[T.h3, { marginBottom: 4 }]}>AI Assistant (optional)</Text>
           <ToggleRow label="Use AI when a key is set" help={d.keys.ai ? 'Anthropic key configured' : 'No Anthropic key; the assistant uses the built-in parser'} value={d.settings.aiEnabled} onChange={(v) => updateSettings({ aiEnabled: v })} />
           <Text style={[T.small, { marginTop: 10, marginBottom: 6 }]}>Model</Text>
           {AI_MODELS.map((m) => (
@@ -75,8 +79,6 @@ export default function Settings() {
         </Card>
       )}
 
-      <SectionTitle>Data</SectionTitle>
-      <Item icon="key-outline" title="API Keys" sub={d ? `TMDB ${d.keys.tmdb ? '✓' : '✗'} · OMDb ${d.keys.omdb ? '✓' : '–'} · Anthropic ${d.keys.ai ? '✓' : '–'} · Streaming Availability ${d.keys.sa ? '✓' : '–'}` : ''} onPress={() => router.push('/settings/keys')} />
       <Item icon="cloud-download-outline" title="Backup & Restore" sub="Export or import your ratings, lists and settings" onPress={() => router.push('/settings/backup')} />
       <Item
         icon="refresh-outline"
@@ -96,8 +98,10 @@ export default function Settings() {
 
 function Item({ icon, title, sub, onPress }: { icon: IconName; title: string; sub?: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', padding: 14, marginBottom: 8, backgroundColor: pressed ? C.cardHi : C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border })}>
-      <Ionicons name={icon} size={22} color={C.accent} />
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 8, backgroundColor: pressed ? C.cardHi : C.surface, borderRadius: 16 })}>
+      <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: `${C.accent}1A`, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name={icon} size={20} color={C.accent} />
+      </View>
       <View style={{ flex: 1, marginLeft: 12 }}>
         <Text style={{ color: C.text, fontSize: 15, fontWeight: '600' }}>{title}</Text>
         {sub ? <Text style={T.small} numberOfLines={2}>{sub}</Text> : null}

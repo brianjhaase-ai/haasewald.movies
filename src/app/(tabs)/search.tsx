@@ -33,6 +33,14 @@ export default function Search() {
   const saved = useAsync(getSavedSearches, [], ['searches']);
   const results = useAsync(() => runSearch(effective, { pages }), [JSON.stringify(effective), pages], ['subscriptions', 'settings']);
   const summary = useMemo(() => describeCriteria(effective, (id) => genreNames[id] ?? `#${id}`), [effective, genreNames]);
+  // Filters beyond the basics (type, seen, sort, title text) — shown as a count and summary.
+  const activeFilters = useMemo(
+    () =>
+      Object.entries(criteria).filter(
+        ([k, v]) => !['mediaType', 'watched', 'sort', 'genreMode', 'query', 'keywordNames', 'personNames'].includes(k) && v != null && !(Array.isArray(v) && v.length === 0) && v !== false,
+      ).length + (criteria.mediaType !== 'movie' ? 1 : 0),
+    [criteria],
+  );
 
   const submitText = () => {
     setPages(1);
@@ -62,23 +70,30 @@ export default function Search() {
               autoCorrect={false}
             />
             {text ? (
-              <Pressable onPress={() => { setText(''); setCriteria((c) => ({ ...c, query: undefined })); }} style={{ position: 'absolute', right: 10, top: 11 }} hitSlop={8}>
+              <Pressable onPress={() => { setText(''); setCriteria((c) => ({ ...c, query: undefined })); }} style={{ position: 'absolute', right: 10, top: 11 }} hitSlop={12} accessibilityRole="button" accessibilityLabel="Clear search">
                 <Ionicons name="close-circle" size={20} color={C.muted} />
               </Pressable>
             ) : null}
           </View>
-          <Pressable onPress={() => setFiltersOpen(true)} style={({ pressed }) => ({ padding: 11, borderRadius: 12, backgroundColor: C.card, borderWidth: 1, borderColor: C.border, opacity: pressed ? 0.7 : 1 })}>
+          <Pressable onPress={() => setFiltersOpen(true)} accessibilityRole="button" accessibilityLabel="Filters" style={({ pressed }) => ({ padding: 11, borderRadius: 12, backgroundColor: C.card, borderWidth: 1, borderColor: C.border, opacity: pressed ? 0.7 : 1 })}>
             <Ionicons name="options-outline" size={22} color={C.accent} />
+            {activeFilters > 0 ? (
+              <View style={{ position: 'absolute', top: -5, right: -5, backgroundColor: C.accent, borderRadius: 9, minWidth: 18, height: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+                <Text style={{ color: '#1A1407', fontSize: 11, fontWeight: '800' }}>{activeFilters}</Text>
+              </View>
+            ) : null}
           </Pressable>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
-          <Text style={[T.small, { flex: 1 }]} numberOfLines={2}>
-            {summary}
-          </Text>
-          <Pressable onPress={doSave} hitSlop={8}>
-            <Text style={{ color: C.accent, fontWeight: '600', fontSize: 13 }}>Save</Text>
-          </Pressable>
-        </View>
+        {activeFilters > 0 ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
+            <Text style={[T.small, { flex: 1 }]} numberOfLines={2}>
+              {summary}
+            </Text>
+            <Pressable onPress={doSave} hitSlop={10} accessibilityRole="button" accessibilityLabel="Save this search">
+              <Text style={{ color: C.accent, fontWeight: '700', fontSize: 13.5 }}>Save search</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
       <SeenSegment
         value={seenEffective}

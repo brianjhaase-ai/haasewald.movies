@@ -8,7 +8,7 @@ export const C = {
   border: '#2A2A38',
   text: '#F3F1EC',
   textDim: '#B7B4C2',
-  muted: '#7E7B8C',
+  muted: '#9794A6', // brighter for readable secondary text on the dark background
   accent: '#E5B454', // marquee gold
   accentDim: '#8C6A2A',
   danger: '#EF6461',
@@ -39,7 +39,7 @@ export const T = {
   h1: { fontSize: 26, fontWeight: '800' as const, color: C.text, letterSpacing: -0.4 },
   h2: { fontSize: 19, fontWeight: '700' as const, color: C.text },
   h3: { fontSize: 16, fontWeight: '700' as const, color: C.text },
-  body: { fontSize: 15, color: C.textDim, lineHeight: 21 },
-  small: { fontSize: 13, color: C.muted, lineHeight: 18 },
-  label: { fontSize: 11, fontWeight: '700' as const, color: C.muted, letterSpacing: 1.2, textTransform: 'uppercase' as const },
+  body: { fontSize: 15, color: C.textDim, lineHeight: 22 },
+  small: { fontSize: 13.5, color: C.muted, lineHeight: 19 },
+  label: { fontSize: 12, fontWeight: '700' as const, color: C.muted, letterSpacing: 1.2, textTransform: 'uppercase' as const },
 };
