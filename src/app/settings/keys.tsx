@@ -8,9 +8,9 @@ export default function Keys() {
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: S.pad, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
       <KeysExplainer />
       <KeyRow name="tmdb" />
+      <KeyRow name="rapidapi" />
       <KeyRow name="omdb" />
       <KeyRow name="anthropic" />
-      <KeyRow name="rapidapi" />
     </ScrollView>
   );
 }
