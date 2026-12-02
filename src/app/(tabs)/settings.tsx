@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Text, View , Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AI_MODELS, getSettings, getSubscriptions, updateSettings } from '@/lib/db/repo';
 import { clearCache } from '@/lib/db';
+import { displayServiceName } from '@/lib/providers';
 import { getSecret } from '@/lib/secrets';
 import { Card, Chip, SectionTitle, ToggleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
@@ -34,7 +35,7 @@ export default function Settings() {
       <Text style={T.h1}>Settings</Text>
 
       <SectionTitle>Streaming</SectionTitle>
-      <Item icon="tv-outline" title="Streaming Services" sub={d ? (d.subs.length ? d.subs.map((s) => s.name).join(', ') : 'None selected') : ''} onPress={() => router.push('/settings/services')} />
+      <Item icon="tv-outline" title="Streaming Services" sub={d ? (d.subs.length ? Array.from(new Set(d.subs.map((s) => displayServiceName(s.name)))).join(', ') : 'None selected') : ''} onPress={() => router.push('/settings/services')} />
 
       <SectionTitle>Personalization</SectionTitle>
       <Item icon="person-circle-outline" title="Taste Profile" sub="See and correct what the app has learned" onPress={() => router.push('/settings/profile')} />

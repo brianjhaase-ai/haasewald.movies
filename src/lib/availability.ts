@@ -1,4 +1,4 @@
-import { familyKey, isChannelProvider, isStorefront, sameServiceTier } from './providers';
+import { displayServiceName, familyKey, isChannelProvider, isStorefront, sameServiceTier } from './providers';
 import type {
   AvailabilityClass,
   AvailabilityPrefs,
@@ -88,9 +88,9 @@ export function classifyOffer(
         return {
           ...offer,
           cls: 'included',
-          displayName: match.sub.name,
+          displayName: displayServiceName(match.sub.name),
           displayLogo: match.sub.logoPath ?? offer.logoPath,
-          reason: offer.monetization === 'ads' ? `Free with ads on ${match.sub.name}` : `Free on ${match.sub.name}`,
+          reason: offer.monetization === 'ads' ? `Free with ads on ${displayServiceName(match.sub.name)}` : `Free on ${displayServiceName(match.sub.name)}`,
         };
       }
       return { ...offer, cls: 'free_ads', reason: offer.monetization === 'ads' ? `Free with ads on ${name}` : `Free on ${name}` };
@@ -106,9 +106,9 @@ export function classifyOffer(
         return {
           ...offer,
           cls: 'included',
-          displayName: match.sub.name,
+          displayName: displayServiceName(match.sub.name),
           displayLogo: match.sub.logoPath ?? offer.logoPath,
-          reason: `Included with your ${match.sub.name} subscription`,
+          reason: `Included with your ${displayServiceName(match.sub.name)} subscription`,
         };
       }
       if (isChannel(offer)) {
@@ -121,7 +121,7 @@ export function classifyOffer(
 
 /** Name to show for an offer: your service's name when it's one of yours. */
 export function offerName(o: ClassifiedOffer): string {
-  return (o.displayName ?? o.providerName).trim();
+  return o.displayName ?? displayServiceName(o.providerName);
 }
 
 export function summarizeAvailability(

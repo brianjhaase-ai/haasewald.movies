@@ -1,7 +1,7 @@
 import { DEFAULT_AVAILABILITY_PREFS, allowedClasses, isWatchable, summarizeAvailability, verifyAgainst } from '../availability';
 import { normalizeProviders } from '../api/tmdb';
 import { parseStreamingAvailability } from '../api/streamingAvailability';
-import { familyKey, isChannelProvider, isUsualService, providerSearchLink } from '../providers';
+import { displayServiceName, familyKey, isChannelProvider, isUsualService, providerSearchLink } from '../providers';
 import type { Subscription } from '../types';
 
 // Shape of TMDB /movie/{id}/watch/providers (data by JustWatch).
@@ -48,12 +48,20 @@ describe('provider names', () => {
     expect(familyKey('Peacock Premium Plus')).toBe('peacock');
   });
   test('usual services preset picks your services, never channels or stores', () => {
-    for (const n of ['Amazon Prime Video', 'Amazon Prime Video with Ads', 'AMC+', 'Shudder', 'Paramount Plus', 'Peacock Premium', 'Hulu', 'Disney Plus', 'HBO Max', 'Starz', 'Apple TV Plus', 'Tubi TV', 'Plex', 'The Roku Channel', 'Pluto TV', 'Crackle', 'Fandango At Home Free']) {
+    for (const n of ['Amazon Prime Video', 'Amazon Prime Video with Ads', 'AMC+', 'Shudder', 'Paramount Plus', 'Peacock Premium', 'Hulu', 'Disney Plus', 'HBO Max', 'Starz', 'Apple TV Plus', 'Apple TV', 'Tubi TV', 'Plex', 'The Roku Channel', 'Pluto TV', 'Crackle', 'Fandango At Home Free']) {
       expect([n, isUsualService(n)]).toEqual([n, true]);
     }
-    for (const n of ['Amazon Video', 'AMC+ Amazon Channel', 'Starz Amazon Channel', 'Apple TV', 'Netflix', 'Kanopy', 'Hoopla', 'Xumo Play']) {
+    for (const n of ['Amazon Video', 'AMC+ Amazon Channel', 'Starz Amazon Channel', 'Apple TV Store', 'Netflix', 'Kanopy', 'Hoopla', 'Xumo Play']) {
       expect([n, isUsualService(n)]).toEqual([n, false]);
     }
+  });
+  test('display names drop ad-tier suffixes and old Apple branding', () => {
+    expect(displayServiceName('Amazon Prime Video with Ads')).toBe('Amazon Prime Video');
+    expect(displayServiceName('Netflix basic with Ads')).toBe('Netflix');
+    expect(displayServiceName('Apple TV Plus')).toBe('Apple TV');
+    expect(displayServiceName('Apple TV+')).toBe('Apple TV');
+    expect(displayServiceName('Apple TV Store')).toBe('Apple TV Store');
+    expect(displayServiceName('AMC+')).toBe('AMC+');
   });
   test('search links are labelled as searches', () => {
     expect(providerSearchLink('Netflix', 'Wind River').url).toBe('https://www.netflix.com/search?q=Wind%20River');
@@ -102,6 +110,22 @@ describe('classification', () => {
     expect(s.best).toBe('included');
     expect(s.includedProviders).toEqual(['Tubi TV']);
     expect(s.offers.find((o) => o.providerName === 'Amazon Prime Video with Ads')?.cls).toBe('free_ads');
+  });
+
+  test('Apple TV (renamed Apple TV+) subscription counts; Apple rentals stay rentals', () => {
+    const apple: Subscription = { providerId: 350, name: 'Apple TV', isChannel: false };
+    const r = normalizeProviders(
+      { results: { US: { flatrate: [{ provider_id: 350, provider_name: 'Apple TV Plus' }], rent: [{ provider_id: 2, provider_name: 'Apple TV Store' }] } } },
+      'US',
+    );
+    const s = summarizeAvailability(r, [apple], DEFAULT_AVAILABILITY_PREFS);
+    expect(s.best).toBe('included');
+    expect(s.includedProviders).toEqual(['Apple TV']);
+    expect(s.offers.find((o) => o.providerId === 2)?.cls).toBe('rent');
+    // Old name on the subscription, new name in the data: still the same service.
+    const old: Subscription = { providerId: 999, name: 'Apple TV Plus', isChannel: false };
+    const r2 = normalizeProviders({ results: { US: { flatrate: [{ provider_id: 350, provider_name: 'Apple TV' }] } } }, 'US');
+    expect(summarizeAvailability(r2, [old], DEFAULT_AVAILABILITY_PREFS).best).toBe('included');
   });
 
   test('Prime member: Prime-with-ads listing counts as Prime', () => {

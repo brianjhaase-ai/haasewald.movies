@@ -4,6 +4,7 @@ import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CLASS_SHORT } from '@/lib/availability';
 import { getSubscriptions } from '@/lib/db/repo';
+import { displayServiceName } from '@/lib/providers';
 import type { SearchCriteria, SortKey } from '@/lib/search/criteria';
 import { omdb, tmdb } from '@/lib/services';
 import type { AvailabilityClass, MediaType, Subscription } from '@/lib/types';
@@ -182,7 +183,7 @@ export function FilterSheet({
               <Text style={[T.small, { marginTop: 12, marginBottom: 6 }]}>Only these services (none = all of yours)</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                 {subs.map((s) => (
-                  <Chip key={s.providerId} label={s.name} selected={c.providerIds?.includes(s.providerId)} onPress={() => set({ providerIds: toggleIn(c.providerIds, s.providerId) })} />
+                  <Chip key={s.providerId} label={displayServiceName(s.name)} selected={c.providerIds?.includes(s.providerId)} onPress={() => set({ providerIds: toggleIn(c.providerIds, s.providerId) })} />
                 ))}
                 {!subs.length && <Text style={T.small}>No services selected yet (Settings → Streaming Services).</Text>}
               </View>

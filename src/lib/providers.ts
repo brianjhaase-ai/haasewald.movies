@@ -17,7 +17,7 @@ export function isStorefront(name: string): boolean {
   const n = name.toLowerCase().trim();
   return (
     n === 'amazon video' ||
-    n === 'apple tv' ||
+    // Note: plain "Apple TV" is NOT a store any more: Apple renamed Apple TV+ to "Apple TV" (2025).
     n === 'apple tv store' ||
     n === 'google play movies' ||
     n === 'youtube' ||
@@ -35,7 +35,8 @@ const ALIASES: Record<string, string> = {
   amcplus: 'amc+',
   disneyplus: 'disney+',
   paramountplus: 'paramount+',
-  appletvplus: 'appletv+',
+  appletvplus: 'appletv',
+  'appletv+': 'appletv', // Apple TV+ was renamed "Apple TV"
   peacock: 'peacock',
   'peacock+': 'peacock',
   'paramount+withshowtime': 'paramount+',
@@ -116,6 +117,16 @@ export function providerSearchLink(providerName: string, title: string): { url: 
   };
 }
 
+/**
+ * Clean display name for a service: drops ad-tier suffixes and old brand names, so
+ * "Amazon Prime Video with Ads" shows as "Amazon Prime Video" and "Apple TV Plus" as "Apple TV".
+ */
+export function displayServiceName(name: string): string {
+  let s = name.trim().replace(/\s+(standard\s+|basic\s+)?with\s+ads$/i, '');
+  if (/^apple tv(\s*\+|\s+plus)$/i.test(s)) s = 'Apple TV';
+  return s;
+}
+
 /** Names of the most common US services, used to sort the settings list. */
 export const POPULAR_FAMILIES = [
   'netflix',
@@ -125,7 +136,7 @@ export const POPULAR_FAMILIES = [
   'max',
   'peacock',
   'paramount+',
-  'appletv+',
+  'appletv',
   'amc+',
   'mgm+',
   'starz',
@@ -156,7 +167,7 @@ export const MY_USUAL_SERVICES = [
   'disney+',
   'max',
   'starz',
-  'appletv+',
+  'appletv',
   'tubi',
   'plex',
   'therokuchannel',

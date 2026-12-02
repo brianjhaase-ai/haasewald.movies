@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { imageUrl } from '@/lib/api/tmdb';
 import { getSettings, getSubscriptions, setSubscribed, updateSettings } from '@/lib/db/repo';
-import { POPULAR_FAMILIES, familyKey, isChannelProvider, isUsualService } from '@/lib/providers';
+import { POPULAR_FAMILIES, displayServiceName, familyKey, isChannelProvider, isUsualService } from '@/lib/providers';
 import { tmdb } from '@/lib/services';
 import type { Subscription } from '@/lib/types';
 import { Card, Chip, ErrorBox, Input, Loading, SectionTitle, ToggleRow } from './components';
@@ -162,7 +162,7 @@ function ProviderItem({ name, logo, channel, selected, onPress }: { name: string
     <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}>
       {logo ? <Image source={{ uri: imageUrl(logo, 'w92') }} style={{ width: 36, height: 36, borderRadius: 8 }} /> : <View style={{ width: 36, height: 36, borderRadius: 8, backgroundColor: C.card }} />}
       <View style={{ flex: 1, marginLeft: 12 }}>
-        <Text style={{ color: C.text, fontWeight: '600' }}>{name}</Text>
+        <Text style={{ color: C.text, fontWeight: '600' }}>{displayServiceName(name)}</Text>
         {channel ? <Text style={[T.small, { color: C.warn }]}>Add-on channel</Text> : null}
       </View>
       <Ionicons name={selected ? 'checkmark-circle' : 'add-circle-outline'} size={26} color={selected ? C.ok : C.muted} />
