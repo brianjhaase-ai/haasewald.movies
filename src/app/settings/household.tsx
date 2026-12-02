@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { addPerson, getPeople, getPersonRatings, removePerson, renamePerson } from '@/lib/db/repo';
+import { inviteMessage } from '@/lib/invite';
 import { Button, Card, Input, SectionTitle } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
@@ -13,16 +14,34 @@ export default function Household() {
   const [editing, setEditing] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
 
+  const invite = async (to?: string) => {
+    try {
+      await Share.share({ message: inviteMessage(undefined, to), title: 'Join me on Double Feature' });
+    } catch {
+      // Share sheet closed or unavailable; nothing to do.
+    }
+  };
+
   const add = async () => {
-    if (!name.trim()) return;
-    await addPerson(name);
+    const n = name.trim();
+    if (!n) return;
+    await addPerson(n);
     setName('');
+    Alert.alert(`Invite ${n}?`, `Send ${n} a link to install Double Feature on their own phone.`, [
+      { text: 'Not now', style: 'cancel' },
+      { text: 'Send invite', onPress: () => invite(n) },
+    ]);
   };
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: S.pad, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
       <Text style={T.body}>
         Add someone you watch with. They can rate movies too (pick their name when rating), and Home can recommend for them or for both of you. Your own ratings and profile stay separate.
+      </Text>
+
+      <Button label="Invite someone to Double Feature" icon="paper-plane-outline" onPress={() => invite()} style={{ marginTop: 16 }} />
+      <Text style={[T.small, { marginTop: 8 }]}>
+        Opens your share menu (text, email, WhatsApp…) with a download link. Their app is separate: each phone keeps its own ratings and needs its own free TMDB key.
       </Text>
 
       <SectionTitle>People</SectionTitle>
@@ -49,6 +68,9 @@ export default function Household() {
                   <Text style={T.h3}>{p.name}</Text>
                   <Text style={T.small}>{count} rating{count === 1 ? '' : 's'}</Text>
                 </View>
+                <Pressable hitSlop={8} onPress={() => invite(p.name)} style={{ marginRight: 14 }} accessibilityRole="button" accessibilityLabel={`Invite ${p.name}`}>
+                  <Ionicons name="paper-plane-outline" size={20} color={C.accent} />
+                </Pressable>
                 <Pressable
                   hitSlop={8}
                   onPress={() => {

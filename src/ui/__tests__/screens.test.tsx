@@ -436,5 +436,18 @@ describe('key flows', () => {
     const after = await buildHome();
     expect(after.rows.find((r: any) => r.id === 'continue')).toBeUndefined();
   });
+
+  test('Invite: share menu opens with a working download link', async () => {
+    const { Share } = require('react-native');
+    const spy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' } as any);
+    const Household = require('@/app/settings/household').default;
+    await render(<Household />);
+    await fireEvent.press(await screen.findByText('Invite someone to Double Feature'));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    const msg = (spy.mock.calls[0][0] as any).message as string;
+    expect(msg).toContain('https://github.com/brianjhaase-ai/haasewald.movies/releases/latest/download/double-feature.apk');
+    expect(msg).toContain('TMDB key');
+    spy.mockRestore();
+  });
 });
 

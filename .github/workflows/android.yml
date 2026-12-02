@@ -133,6 +133,11 @@ jobs:
           path: dist/*.apk
           retention-days: 30
 
+      - name: Add fixed-name copy for invite links
+        if: steps.version.outputs.release == 'true'
+        # Lets one link always fetch the newest app: .../releases/latest/download/double-feature.apk
+        run: cp "dist/double-feature-${{ steps.version.outputs.version }}.apk" dist/double-feature.apk
+
       - name: Publish GitHub Release
         if: steps.version.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
