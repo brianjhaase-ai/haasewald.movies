@@ -27,7 +27,7 @@ module.exports = {
       moduleNameMapper: { '^@/(.*)$': '<rootDir>/src/$1' },
       setupFiles: ['<rootDir>/src/ui/__tests__/setup.js'],
       // First render loads a lot of React Native code; CI machines can be slow.
-      testTimeout: 60000,
+      setupFilesAfterEnv: ['<rootDir>/src/ui/__tests__/timeout.js'],
     },
   ],
 };

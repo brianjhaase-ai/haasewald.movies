@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 
 const info = { version: '0.2.0', notes: 'Better things', apkUrl: 'https://x/a.apk', apkName: 'a.apk', sizeBytes: 37000000, pageUrl: '', publishedAt: '' };
@@ -17,12 +17,10 @@ describe('in-app update prompt', () => {
     mockCheckNow.mockResolvedValue(info);
     const { UpdatePrompt } = require('@/ui/UpdatePrompt');
     await render(<UpdatePrompt />);
-    await settle();
-    expect(screen.getByText('Update available')).toBeTruthy();
+    expect(await screen.findByText('Update available')).toBeTruthy();
     expect(screen.getByText(/Version 0.2.0 is ready \(you have 0.1.1\)/)).toBeTruthy();
     await fireEvent.press(screen.getByText('Update now'));
-    await settle();
-    expect(mockDownloadAndInstall).toHaveBeenCalledWith(info);
+    await waitFor(() => expect(mockDownloadAndInstall).toHaveBeenCalledWith(info));
   });
 
   test('stays quiet when up to date or offline', async () => {
@@ -41,9 +39,7 @@ describe('in-app update prompt', () => {
     mockCheckNow.mockResolvedValue(info);
     const { UpdatePrompt } = require('@/ui/UpdatePrompt');
     await render(<UpdatePrompt />);
-    await settle();
-    await fireEvent.press(screen.getByText('Later'));
-    await settle();
-    expect(screen.queryByText('Update available')).toBeNull();
+    await fireEvent.press(await screen.findByText('Later'));
+    await waitFor(() => expect(screen.queryByText('Update available')).toBeNull());
   });
 });
