@@ -372,8 +372,9 @@ export async function runSearch(c: SearchCriteria, opts: { pages?: number; profi
   const needImdb = !!c.minImdb || c.sort === 'imdb_rating';
   let enriched = await enrich(summaries, ctx, { needImdb, profile: opts.profile, weights: opts.weights });
   if (textSearch) {
-    // Title search shows everything that matches the text, with availability badges.
-    enriched = enriched.filter((t) => matchesCriteria(t, { ...c, anyAvailability: true, watched: c.watched === 'unwatched' ? 'any' : c.watched }, ctx, allowed));
+    // Title search shows everything that matches the text (with availability badges),
+    // filtered only by the seen/not-seen choice.
+    enriched = enriched.filter((t) => matchesCriteria(t, { ...c, anyAvailability: true }, ctx, allowed));
   } else {
     enriched = enriched.filter((t) => matchesCriteria(t, c, ctx, allowed));
   }

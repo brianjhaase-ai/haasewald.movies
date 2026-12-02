@@ -266,5 +266,42 @@ describe('key flows', () => {
     await waitFor(() => expect(screen.getByText(marked.title)).toBeTruthy());
     expect(screen.getByText('Sicario')).toBeTruthy(); // rated earlier = seen
   });
+
+  test('Search: "Seen" chip shows only seen titles, "Not seen" hides them', async () => {
+    const Search = require('@/app/(tabs)/search').default;
+    await render(<Search />);
+    await waitFor(() => expect(screen.getByText('Wind River')).toBeTruthy());
+    expect(screen.queryByText('Sicario')).toBeNull(); // rated = seen, hidden by default
+    await fireEvent.press(screen.getByText('Seen'));
+    await waitFor(() => expect(screen.getByText('Sicario')).toBeTruthy());
+    expect(screen.queryByText('Wind River')).toBeNull();
+    await fireEvent.press(screen.getByText('All'));
+    await waitFor(() => expect(screen.getByText('Wind River')).toBeTruthy());
+    expect(screen.getByText('Sicario')).toBeTruthy();
+  });
+
+  test('Movie page: title on the image, Seen check toggles, description comes before ratings', async () => {
+    (global as any).__params = { type: 'movie', id: '1' };
+    const Title = require('@/app/title/[type]/[id]').default;
+    await render(<Title />);
+    await waitFor(() => expect(screen.getByText('SEEN IT?')).toBeTruthy());
+    await fireEvent.press(screen.getByText('SEEN IT?'));
+    await waitFor(() => expect((global as any).__repo.users.find((u: any) => u.id === 1)?.watched).toBe(true));
+    // Order of sections: About (description) before Where to watch and Ratings.
+    // Collect visible text in screen order.
+    const texts: string[] = [];
+    const walk = (n: any) => {
+      if (n == null) return;
+      if (typeof n === 'string') return void texts.push(n);
+      if (Array.isArray(n)) return n.forEach(walk);
+      walk(n.children);
+    };
+    walk(screen.toJSON());
+    const all = texts.join(' | ');
+    const at = (x: string) => all.indexOf(x);
+    expect(at('Wind River overview')).toBeGreaterThan(-1);
+    expect(at('Wind River overview')).toBeLessThan(at('Where to watch'));
+    expect(at('Where to watch')).toBeLessThan(at('Ratings'));
+  });
 });
 

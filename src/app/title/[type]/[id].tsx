@@ -3,16 +3,17 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Linking, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Linking, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { imageUrl } from '@/lib/api/tmdb';
 import { upsertUserTitle, type UserTitlePatch } from '@/lib/db/repo';
-import { enrich, getTitle, loadCtx, rememberFeatures, type TitleBundle } from '@/lib/engine';
+import { enrich, getTitle, loadCtx, rememberFeatures, setSeen, type TitleBundle } from '@/lib/engine';
+import { isSeen } from '@/lib/seen';
 import { featureLabel, languageName } from '@/lib/recommend/features';
 import { WEIGHT_LABELS, type ScoreWeights } from '@/lib/recommend/score';
 import { streamingAvailability, tmdb } from '@/lib/services';
 import type { MediaType } from '@/lib/types';
 import { AvailabilityPanel } from '@/ui/AvailabilityPanel';
-import { Card, ErrorBox, IconButton, Loading, Poster, ScoreBadge, SectionTitle, TitleRow } from '@/ui/components';
+import { AvailabilityPill, Card, ErrorBox, IconButton, Loading, ScoreBadge, SectionTitle, TitleRow } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
 
@@ -61,38 +62,53 @@ export default function TitleScreen() {
       contentContainerStyle={{ paddingBottom: 40 }}
       refreshControl={<RefreshControl refreshing={false} onRefresh={() => setForce((f) => f + 1)} tintColor={C.accent} colors={[C.accent]} progressBackgroundColor={C.card} />}
     >
-      <View style={{ height: width * 0.62 }}>
-        {d.backdropPath ? <Image source={{ uri: imageUrl(d.backdropPath, 'w1280') }} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={200} /> : null}
-        <LinearGradient colors={['#09090D55', '#09090D00', '#09090DCC', C.bg]} locations={[0, 0.3, 0.8, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
-      </View>
-
-      <View style={{ flexDirection: 'row', paddingHorizontal: S.pad, marginTop: -70 }}>
-        <Poster path={d.posterPath} width={112} style={{ borderWidth: 1, borderColor: C.border }} />
-        <View style={{ flex: 1, marginLeft: 14, justifyContent: 'flex-end' }}>
-          <Text style={T.h1} numberOfLines={3}>{d.title}</Text>
-          {d.originalTitle && d.originalTitle !== d.title ? <Text style={T.small}>{d.originalTitle}</Text> : null}
-          <Text style={[T.small, { marginTop: 4 }]}>
-            {[
-              d.year,
-              d.mediaType === 'tv' ? `TV · ${d.numberOfSeasons ?? '?'} season${d.numberOfSeasons === 1 ? '' : 's'}` : 'Movie',
-              d.runtime ? `${d.runtime} min${d.mediaType === 'tv' ? '/ep' : ''}` : null,
-              d.certification,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </Text>
-          <Text style={[T.small, { color: C.textDim }]} numberOfLines={2}>{d.genres.map((g) => g.name).join(' · ')}</Text>
+      {/* Hero: image with the title on it, and the Seen check on the image */}
+      <View style={{ height: width * 1.0 }}>
+        {d.backdropPath || d.posterPath ? (
+          <Image
+            source={{ uri: imageUrl(d.backdropPath ?? d.posterPath, d.backdropPath ? 'w1280' : 'w780') }}
+            style={{ width: '100%', height: '100%' }}
+            contentFit="cover"
+            transition={200}
+          />
+        ) : null}
+        <LinearGradient colors={['#09090D66', '#09090D00', '#09090DAA', C.bg]} locations={[0, 0.25, 0.65, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+        <View style={{ position: 'absolute', left: S.pad, right: S.pad, bottom: 14, flexDirection: 'row', alignItems: 'flex-end' }}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={[T.display, { textShadowColor: '#000', textShadowRadius: 8 }]} numberOfLines={3}>
+              {d.title}
+            </Text>
+            {d.originalTitle && d.originalTitle !== d.title ? <Text style={T.small}>{d.originalTitle}</Text> : null}
+            <Text style={[T.small, { marginTop: 4, color: C.textDim }]}>
+              {[
+                d.year,
+                d.mediaType === 'tv' ? `TV · ${d.numberOfSeasons ?? '?'} season${d.numberOfSeasons === 1 ? '' : 's'}` : null,
+                d.runtime ? `${d.runtime} min${d.mediaType === 'tv' ? '/ep' : ''}` : null,
+                d.certification,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+            <Text style={[T.small, { color: C.textDim }]} numberOfLines={1}>
+              {d.genres.map((g) => g.name).join(' · ')}
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+              <AvailabilityPill cls={b.availability.best} />
+              {b.availability.includedProviders.length ? (
+                <Text style={[T.small, { color: C.ok, fontWeight: '700' }]} numberOfLines={1}>
+                  {b.availability.includedProviders.slice(0, 2).join(', ')}
+                </Text>
+              ) : null}
+              <ScoreBadge score={t.breakdown.score} />
+            </View>
+          </View>
+          <SeenToggle seen={isSeen(u)} rating={u?.rating ?? null} onChange={(v) => setSeen(d, v)} />
         </View>
-      </View>
-
-      <View style={{ paddingHorizontal: S.pad, marginTop: 16 }}>
-        <AvailabilityPanel summary={b.availability} title={d.title} secondaryError={b.secondaryError} hasSecondaryKey={q.data.hasSA} />
       </View>
 
       {/* Your actions */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: S.pad, marginTop: 14, gap: 6 }}>
         <IconButton icon={u?.watchlist ? 'bookmark' : 'bookmark-outline'} label="Watchlist" active={!!u?.watchlist} onPress={() => patch({ watchlist: !u?.watchlist })} />
-        <IconButton icon={u?.watched ? 'eye' : 'eye-outline'} label="Watched" active={!!u?.watched} color={C.ok} onPress={() => patch({ watched: !u?.watched, watchlist: u?.watched ? u?.watchlist : false })} />
         <IconButton icon={u?.thumb === 1 ? 'thumbs-up' : 'thumbs-up-outline'} label="Like" active={u?.thumb === 1} color={C.ok} onPress={() => patch({ thumb: u?.thumb === 1 ? 0 : 1 })} />
         <IconButton icon={u?.thumb === -1 ? 'thumbs-down' : 'thumbs-down-outline'} label="Dislike" active={u?.thumb === -1} color={C.danger} onPress={() => patch({ thumb: u?.thumb === -1 ? 0 : -1 })} />
         <IconButton icon={u?.favorite ? 'heart' : 'heart-outline'} label="Favorite" active={!!u?.favorite} color={C.danger} onPress={() => patch({ favorite: !u?.favorite })} />
@@ -110,6 +126,27 @@ export default function TitleScreen() {
         <IconButton icon={u?.notInterested ? 'ban' : 'ban-outline'} label="Not for me" active={!!u?.notInterested} color={C.warn} onPress={() => patch({ notInterested: !u?.notInterested })} />
       </View>
       {u?.notes ? <Text style={[T.small, { paddingHorizontal: S.pad, marginTop: 8 }]}>Your notes: {u.notes}</Text> : null}
+
+      {/* Overview */}
+      <SectionTitle style={{ paddingHorizontal: S.pad }}>About</SectionTitle>
+      <View style={{ paddingHorizontal: S.pad }}>
+        {d.tagline ? <Text style={[T.body, { fontStyle: 'italic', color: C.text, marginBottom: 6 }]}>“{d.tagline}”</Text> : null}
+        <Text style={T.body}>{d.overview || 'No synopsis available.'}</Text>
+        {trailer && (
+          <Pressable
+            onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${trailer.key}`).catch(() => {})}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', marginTop: 12, opacity: pressed ? 0.6 : 1 })}
+          >
+            <Ionicons name="play-circle" size={28} color={C.accent} />
+            <Text style={{ color: C.text, fontWeight: '700', marginLeft: 8 }}>Watch trailer</Text>
+          </Pressable>
+        )}
+      </View>
+
+      <SectionTitle style={{ paddingHorizontal: S.pad }}>Where to watch</SectionTitle>
+      <View style={{ paddingHorizontal: S.pad }}>
+        <AvailabilityPanel summary={b.availability} title={d.title} secondaryError={b.secondaryError} hasSecondaryKey={q.data.hasSA} />
+      </View>
 
       {/* Ratings */}
       <SectionTitle style={{ paddingHorizontal: S.pad }}>Ratings</SectionTitle>
@@ -151,22 +188,6 @@ export default function TitleScreen() {
           </View>
         )}
       </Card>
-
-      {/* Overview */}
-      <SectionTitle style={{ paddingHorizontal: S.pad }}>Story</SectionTitle>
-      <View style={{ paddingHorizontal: S.pad }}>
-        {d.tagline ? <Text style={[T.body, { fontStyle: 'italic', color: C.text, marginBottom: 6 }]}>“{d.tagline}”</Text> : null}
-        <Text style={T.body}>{d.overview || 'No synopsis available.'}</Text>
-        {trailer && (
-          <Pressable
-            onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${trailer.key}`).catch(() => {})}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', marginTop: 12, opacity: pressed ? 0.6 : 1 })}
-          >
-            <Ionicons name="play-circle" size={28} color={C.accent} />
-            <Text style={{ color: C.text, fontWeight: '700', marginLeft: 8 }}>Watch trailer</Text>
-          </Pressable>
-        )}
-      </View>
 
       {/* People */}
       <SectionTitle style={{ paddingHorizontal: S.pad }}>Credits</SectionTitle>
@@ -223,5 +244,48 @@ function Credit({ label, names }: { label: string; names: string[] }) {
       <Text style={[T.small, { width: 92 }]}>{label}</Text>
       <Text style={[T.body, { flex: 1, fontSize: 14 }]}>{names.join(', ')}</Text>
     </View>
+  );
+}
+
+/** Big Seen check on the movie image. Asks before removing a rating. */
+function SeenToggle({ seen, rating, onChange }: { seen: boolean; rating: number | null; onChange: (v: boolean) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const run = async (v: boolean) => {
+    setBusy(true);
+    try {
+      await onChange(v);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const press = () => {
+    if (seen && rating) {
+      Alert.alert('Mark as not seen?', `This also removes your rating of ${rating}/10.`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Mark not seen', style: 'destructive', onPress: () => run(false) },
+      ]);
+    } else run(!seen);
+  };
+  return (
+    <Pressable
+      onPress={press}
+      disabled={busy}
+      hitSlop={10}
+      accessibilityLabel={seen ? 'Seen. Tap to mark not seen' : 'Not seen. Tap to mark seen'}
+      style={({ pressed }) => ({
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 64,
+        height: 64,
+        borderRadius: 32,
+        backgroundColor: seen ? C.ok : '#00000099',
+        borderWidth: 2,
+        borderColor: seen ? C.ok : '#FFFFFFCC',
+        opacity: pressed || busy ? 0.7 : 1,
+      })}
+    >
+      <Ionicons name={seen ? 'checkmark' : 'eye-outline'} size={28} color={seen ? '#09090D' : '#fff'} />
+      <Text style={{ color: seen ? '#09090D' : '#fff', fontSize: 10, fontWeight: '800', marginTop: -2 }}>{seen ? 'SEEN' : 'SEEN IT?'}</Text>
+    </Pressable>
   );
 }

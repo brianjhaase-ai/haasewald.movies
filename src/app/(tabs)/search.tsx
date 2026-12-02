@@ -15,6 +15,10 @@ export default function Search() {
   const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
   const [criteria, setCriteria] = useState<SearchCriteria>(DEFAULT_CRITERIA);
+  // Seen filter: "auto" = Not seen when browsing, All when looking up a title by name.
+  const [seenPick, setSeenPick] = useState<'auto' | 'unwatched' | 'watched' | 'any'>('auto');
+  const seenEffective = seenPick === 'auto' ? (criteria.query ? 'any' : 'unwatched') : seenPick;
+  const effective = useMemo(() => ({ ...criteria, watched: seenEffective }), [criteria, seenEffective]);
   const [pages, setPages] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [genreNames, setGenreNames] = useState<Record<number, string>>({});
@@ -26,8 +30,8 @@ export default function Search() {
   }, []);
 
   const saved = useAsync(getSavedSearches, [], ['searches']);
-  const results = useAsync(() => runSearch(criteria, { pages }), [JSON.stringify(criteria), pages], ['subscriptions', 'settings']);
-  const summary = useMemo(() => describeCriteria(criteria, (id) => genreNames[id] ?? `#${id}`), [criteria, genreNames]);
+  const results = useAsync(() => runSearch(effective, { pages }), [JSON.stringify(effective), pages], ['subscriptions', 'settings']);
+  const summary = useMemo(() => describeCriteria(effective, (id) => genreNames[id] ?? `#${id}`), [effective, genreNames]);
 
   const submitText = () => {
     setPages(1);
@@ -38,7 +42,7 @@ export default function Search() {
     const name = summary.slice(0, 60);
     Alert.alert('Save search', `Save "${name}"?`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Save', onPress: () => saveSearch(name, criteria) },
+      { text: 'Save', onPress: () => saveSearch(name, effective) },
     ]);
   };
 
@@ -75,6 +79,26 @@ export default function Search() {
           </Pressable>
         </View>
       </View>
+      <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: S.pad, marginTop: 10 }}>
+        {(
+          [
+            ['unwatched', 'Not seen'],
+            ['watched', 'Seen'],
+            ['any', 'All'],
+          ] as const
+        ).map(([k, label]) => (
+          <Chip
+            key={k}
+            label={label}
+            icon={k === 'watched' ? 'eye' : k === 'unwatched' ? 'eye-off-outline' : undefined}
+            selected={seenEffective === k}
+            onPress={() => {
+              setPages(1);
+              setSeenPick(k);
+            }}
+          />
+        ))}
+      </View>
       {saved.data?.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: S.pad, gap: 6 }}>
           {saved.data.map((s) => (
@@ -86,6 +110,7 @@ export default function Search() {
                 setPages(1);
                 setText(s.criteria.query ?? '');
                 setCriteria(s.criteria);
+                setSeenPick(s.criteria.watched ?? 'auto');
               }}
               onLongPress={() =>
                 Alert.alert('Delete saved search?', s.name, [
@@ -127,12 +152,13 @@ export default function Search() {
       />
       <FilterSheet
         visible={filtersOpen}
-        value={criteria}
+        value={effective}
         onClose={() => setFiltersOpen(false)}
         onApply={(c) => {
           setFiltersOpen(false);
           setPages(1);
           setCriteria({ ...c, query: text.trim() || undefined });
+          if (c.watched) setSeenPick(c.watched);
         }}
       />
     </View>
