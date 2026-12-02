@@ -17,6 +17,17 @@ export interface AppSettings {
   defaultMediaType: MediaType | 'both';
   hideWatched: boolean;
   onboarded: boolean;
+  /** Household shared across phones (null when this phone isn't in one). */
+  household: HouseholdSettings | null;
+}
+
+export interface HouseholdSettings {
+  code: string;
+  myName: string;
+  /** Watchlist keys that were on the shared list at the last sync (for 3-way merging). */
+  knownWatchlist: string[];
+  lastSync?: string | null;
+  lastError?: string | null;
 }
 
 export const AI_MODELS = [
@@ -33,6 +44,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultMediaType: 'movie',
   hideWatched: true,
   onboarded: false,
+  household: null,
 };
 
 let settingsCache: AppSettings | null = null;
@@ -358,6 +370,8 @@ export async function clearAssistantMessages(): Promise<void> {
 export interface Person {
   id: number;
   name: string;
+  /** Set when this person is synced from their own phone (read-only here). */
+  remoteUid?: string | null;
 }
 
 export interface PersonRating {
@@ -367,11 +381,13 @@ export interface PersonRating {
   title: string;
   rating: number | null;
   thumb: -1 | 0 | 1;
+  watched?: boolean;
 }
 
 export async function getPeople(): Promise<Person[]> {
   const db = await getDb();
-  return db.getAllAsync<Person>('SELECT id, name FROM people ORDER BY id');
+  const rows = await db.getAllAsync<{ id: number; name: string; remote_uid: string | null }>('SELECT id, name, remote_uid FROM people ORDER BY id');
+  return rows.map((r) => ({ id: r.id, name: r.name, remoteUid: r.remote_uid }));
 }
 
 export async function addPerson(name: string): Promise<void> {
@@ -397,10 +413,10 @@ export async function removePerson(id: number): Promise<void> {
 
 export async function getPersonRatings(): Promise<PersonRating[]> {
   const db = await getDb();
-  const rows = await db.getAllAsync<{ person_id: number; media_type: MediaType; tmdb_id: number; title: string; rating: number | null; thumb: number }>(
-    'SELECT person_id, media_type, tmdb_id, title, rating, thumb FROM person_ratings',
+  const rows = await db.getAllAsync<{ person_id: number; media_type: MediaType; tmdb_id: number; title: string; rating: number | null; thumb: number; watched: number }>(
+    'SELECT person_id, media_type, tmdb_id, title, rating, thumb, watched FROM person_ratings',
   );
-  return rows.map((r) => ({ personId: r.person_id, mediaType: r.media_type, id: r.tmdb_id, title: r.title, rating: r.rating, thumb: (r.thumb as -1 | 0 | 1) ?? 0 }));
+  return rows.map((r) => ({ personId: r.person_id, mediaType: r.media_type, id: r.tmdb_id, title: r.title, rating: r.rating, thumb: (r.thumb as -1 | 0 | 1) ?? 0, watched: !!r.watched }));
 }
 
 /** Save (or clear, when both are empty) another household member's opinion of a title. */
@@ -410,7 +426,7 @@ export async function setPersonRating(personId: number, mediaType: MediaType, id
     await db.runAsync('DELETE FROM person_ratings WHERE person_id = ? AND media_type = ? AND tmdb_id = ?', personId, mediaType, id);
   } else {
     await db.runAsync(
-      'INSERT OR REPLACE INTO person_ratings (person_id, media_type, tmdb_id, title, rating, thumb, updated_at) VALUES (?,?,?,?,?,?,?)',
+      'INSERT OR REPLACE INTO person_ratings (person_id, media_type, tmdb_id, title, rating, thumb, watched, updated_at) VALUES (?,?,?,?,?,?,1,?)',
       personId,
       mediaType,
       id,
@@ -421,6 +437,56 @@ export async function setPersonRating(personId: number, mediaType: MediaType, id
     );
   }
   emitChange('user');
+}
+
+/**
+ * Household sync: make the local copy of people on other phones match what was downloaded.
+ * Adds or renames them, replaces their ratings and seen marks, and removes people who left.
+ * People you added by hand on this phone (no remote id) are never touched.
+ */
+export async function applyRemoteMembers(members: { uid: string; name: string; items: Omit<PersonRating, 'personId'>[] }[]): Promise<void> {
+  const db = await getDb();
+  const now = new Date().toISOString();
+  await db.withTransactionAsync(async () => {
+    const existing = await db.getAllAsync<{ id: number; remote_uid: string }>('SELECT id, remote_uid FROM people WHERE remote_uid IS NOT NULL');
+    const byUid = new Map(existing.map((r) => [r.remote_uid, r.id]));
+    const keep = new Set(members.map((m) => m.uid));
+    for (const r of existing) {
+      if (!keep.has(r.remote_uid)) {
+        await db.runAsync('DELETE FROM person_ratings WHERE person_id = ?', r.id);
+        await db.runAsync('DELETE FROM people WHERE id = ?', r.id);
+      }
+    }
+    for (const m of members) {
+      let pid = byUid.get(m.uid);
+      if (pid == null) {
+        const res = await db.runAsync('INSERT INTO people (name, created_at, remote_uid) VALUES (?, ?, ?)', m.name, now, m.uid);
+        pid = res.lastInsertRowId;
+      } else {
+        await db.runAsync('UPDATE people SET name = ? WHERE id = ?', m.name, pid);
+      }
+      await db.runAsync('DELETE FROM person_ratings WHERE person_id = ?', pid);
+      for (const it of m.items) {
+        await db.runAsync(
+          'INSERT OR REPLACE INTO person_ratings (person_id, media_type, tmdb_id, title, rating, thumb, watched, updated_at) VALUES (?,?,?,?,?,?,?,?)',
+          pid,
+          it.mediaType,
+          it.id,
+          it.title,
+          it.rating,
+          it.thumb,
+          it.watched ? 1 : 0,
+          now,
+        );
+      }
+    }
+  });
+}
+
+/** Forget everyone synced from other phones (after leaving a household). */
+export async function removeRemotePeople(): Promise<void> {
+  await applyRemoteMembers([]);
+  emitChange('profile');
 }
 
 // ---------------- TV episodes ----------------

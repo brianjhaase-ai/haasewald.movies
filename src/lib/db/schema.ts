@@ -64,6 +64,11 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (tv_id, season, episode)
   );
   `,
+  // v4: household sync across phones (people synced from another phone, and what they've seen)
+  `
+  ALTER TABLE people ADD COLUMN remote_uid TEXT;
+  ALTER TABLE person_ratings ADD COLUMN watched INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** Tables that hold personal data (exported in backups). Caches are excluded. */
