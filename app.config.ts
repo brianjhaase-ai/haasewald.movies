@@ -1,7 +1,7 @@
 import type { ExpoConfig } from 'expo/config';
 
 // Version comes from the release tag in CI (APP_VERSION=1.2.3, VERSION_CODE=10203).
-const version = process.env.APP_VERSION ?? '0.1.0';
+const version = process.env.APP_VERSION ?? require("./package.json").version;
 const [maj, min, pat] = version.split('.').map((n: string) => parseInt(n, 10) || 0);
 const versionCode = parseInt(process.env.VERSION_CODE ?? '', 10) || maj * 10000 + min * 100 + pat;
 

@@ -28,12 +28,13 @@ Without the secrets, branch builds still work but produce a `-TEST.apk` signed w
 
 ## Publishing a release
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+Releases are driven by the `version` field in `package.json`:
 
-After about 15–25 minutes, the release appears under **Releases** with the APK attached.
+1. Change `version` (for example `0.1.0` to `0.2.0`) and describe the changes in `RELEASE_NOTES.md`.
+2. Commit and push.
+3. The build sees there's no release for that version yet. It signs the APK with your permanent key, checks the key fingerprint, and publishes **Haasewald Movies 0.2.0** under Releases. This takes about 15–25 minutes.
+
+Pushes that don't change the version only run the checks and attach a test APK to the run. Pushing a `vX.Y.Z` tag also still works.
 
 ## Installing on your phone
 
