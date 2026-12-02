@@ -23,7 +23,9 @@ const config: ExpoConfig = {
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
-    // Only network access is needed. No location, contacts, storage permissions.
+    // Lets the app hand a downloaded update to Android's installer (you still confirm it).
+    permissions: ['android.permission.REQUEST_INSTALL_PACKAGES'],
+    // Only network access is needed otherwise. No location, contacts, storage permissions.
     blockedPermissions: [
       'android.permission.RECORD_AUDIO',
       'android.permission.SYSTEM_ALERT_WINDOW',

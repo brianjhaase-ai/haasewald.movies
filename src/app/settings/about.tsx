@@ -1,7 +1,9 @@
 import Constants from 'expo-constants';
-import React from 'react';
+import React, { useState } from 'react';
 import { Linking, Pressable, ScrollView, Text } from 'react-native';
-import { Card, SectionTitle } from '@/ui/components';
+import type { UpdateInfo } from '@/lib/updates';
+import { checkNow, currentVersion, downloadAndInstall } from '@/lib/updatesIo';
+import { Button, Card, SectionTitle } from '@/ui/components';
 import { C, S, T } from '@/ui/theme';
 
 function Link({ url, label }: { url: string; label: string }) {
@@ -12,11 +14,55 @@ function Link({ url, label }: { url: string; label: string }) {
   );
 }
 
+function UpdateCard() {
+  const [busy, setBusy] = useState<'check' | 'download' | null>(null);
+  const [info, setInfo] = useState<UpdateInfo | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const check = async () => {
+    setBusy('check');
+    setMsg(null);
+    try {
+      const found = await checkNow();
+      setInfo(found);
+      if (!found) setMsg('You have the latest version.');
+    } catch (e) {
+      setMsg(`Couldn’t check: ${(e as Error).message}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const update = async () => {
+    if (!info) return;
+    setBusy('download');
+    setMsg(null);
+    try {
+      await downloadAndInstall(info);
+    } catch (e) {
+      setMsg(`Download failed: ${(e as Error).message}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Card style={{ marginTop: 14 }}>
+      <Text style={T.h3}>Updates</Text>
+      <Text style={[T.small, { marginTop: 2 }]}>Installed: {currentVersion()}{info ? ` · Available: ${info.version}` : ''}</Text>
+      {info ? (
+        <Button label={`Update now to ${info.version}`} icon="download-outline" onPress={update} loading={busy === 'download'} style={{ marginTop: 10 }} />
+      ) : (
+        <Button label="Check for updates" kind="secondary" icon="refresh" onPress={check} loading={busy === 'check'} style={{ marginTop: 10 }} />
+      )}
+      {msg ? <Text style={[T.small, { marginTop: 6 }]}>{msg}</Text> : null}
+    </Card>
+  );
+}
+
 export default function About() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: S.pad, paddingBottom: 60 }}>
       <Text style={T.h2}>Haasewald Movies {Constants.expoConfig?.version ?? ''}</Text>
       <Text style={[T.body, { marginTop: 6 }]}>A personal, non-commercial app. No account, no server, no tracking.</Text>
+      <UpdateCard />
 
       <SectionTitle>Data sources</SectionTitle>
       <Card>

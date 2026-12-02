@@ -37,14 +37,22 @@ After about 15–25 minutes, the release appears under **Releases** with the APK
 
 ## Installing on your phone
 
-1. On the phone, open the GitHub Release page. The repository is private, so sign in to GitHub in the browser or the GitHub app.
+1. On the phone, open the repository's **Releases** page.
 2. Download `haasewald-movies-X.Y.Z.apk`.
 3. Open it. Android asks you to allow installs from that source (Chrome or Files). Allow it, then tap **Install**.
 4. On first launch, enter your TMDB key and pick your streaming services.
 
 ## Updating
 
-Download the newer APK from Releases and install it. It replaces the app in place, and all your data stays. This only works if both APKs were signed with the same key (see above).
+Every time you open the app, it checks this repository's Releases for a newer version. It never sends notifications outside the app. If an update exists, a prompt appears with **Later** and **Update now**:
+
+1. Tap **Update now**. The APK downloads inside the app.
+2. The first time only, Android asks you to allow this app to install apps. Turn it on and go back.
+3. Android shows **Install**. Tap it. Your data stays.
+
+You can also check manually: **Settings → About & Data Sources → Check for updates / Update now**.
+
+The update check needs the repository to be **public**, so the app can read Releases without a password. Updating in place only works when both APKs were signed with the same key (see above).
 
 To be extra safe before an update, export a backup from **Settings → Backup & Restore**.
 

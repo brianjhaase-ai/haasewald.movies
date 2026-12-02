@@ -45,7 +45,7 @@ function hashId(s: string): number {
   return -Math.abs(h) - 1; // negative ids never collide with TMDB provider ids
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 export function parseStreamingAvailability(json: any, region: string, fetchedAt = Date.now()): RawAvailability {
   const list: any[] = json?.streamingOptions?.[region.toLowerCase()] ?? [];
   const offers: ProviderOffer[] = [];

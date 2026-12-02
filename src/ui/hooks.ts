@@ -21,6 +21,8 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[], topics: Chang
 
   useEffect(() => {
     const my = ++seq.current;
+    // Loading state must flip as soon as a new request starts (deliberate).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     setError(undefined);
     fn()

@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { imageUrl } from '@/lib/api/tmdb';
 import { getSettings, getSubscriptions, setSubscribed, updateSettings } from '@/lib/db/repo';
-import { POPULAR_FAMILIES, familyKey, isChannelProvider } from '@/lib/providers';
+import { POPULAR_FAMILIES, familyKey, isChannelProvider, isUsualService } from '@/lib/providers';
 import { tmdb } from '@/lib/services';
 import type { Subscription } from '@/lib/types';
 import { Card, Chip, ErrorBox, Input, Loading, SectionTitle, ToggleRow } from './components';
@@ -19,7 +19,7 @@ interface ProviderRow {
   channel: boolean;
 }
 
-export function ServicesEditor({ compact }: { compact?: boolean }) {
+export function ServicesEditor({ compact, preselect }: { compact?: boolean; preselect?: boolean }) {
   const [filter, setFilter] = useState('');
   const [showChannels, setShowChannels] = useState(false);
   const [regionOpen, setRegionOpen] = useState(false);
@@ -45,6 +45,17 @@ export function ServicesEditor({ compact }: { compact?: boolean }) {
     };
     return [...map.values()].sort((a, b) => rank(a) - rank(b));
   }, [region]);
+
+  // First setup: pre-select your usual services once, so you only review them.
+  const presetDone = useRef(false);
+  useEffect(() => {
+    if (!preselect || presetDone.current || !base.data || !providers.data) return;
+    presetDone.current = true;
+    if (base.data.subs.length) return;
+    for (const p of providers.data) {
+      if (isUsualService(p.name)) setSubscribed({ providerId: p.id, name: p.name, logoPath: p.logo, isChannel: false }, true);
+    }
+  }, [preselect, base.data, providers.data]);
 
   const regions = useAsync(() => (regionOpen ? tmdb.regions() : Promise.resolve([])), [regionOpen]);
 

@@ -1,8 +1,9 @@
 import { normalizeDetail } from '../api/tmdb';
-import { extractFeatures, similarity } from '../recommend/features';
+import { extractFeatures, similarity , suggestTags } from '../recommend/features';
 import { buildProfile, signalFor } from '../recommend/profile';
 import { DEFAULT_WEIGHTS, explain, qualityScore, scoreCandidate, type Candidate } from '../recommend/score';
 import type { TitleDetail, UserTitle } from '../types';
+
 
 function movie(id: number, title: string, o: Partial<{ genres: string[]; keywords: string[]; director: string; cast: string[]; year: number; runtime: number; lang: string }>): TitleDetail {
   const genreIds: Record<string, number> = { Crime: 80, Thriller: 53, Drama: 18, Western: 37, Comedy: 35, Romance: 10749 };
@@ -166,8 +167,6 @@ describe('scoring and explanations', () => {
     expect(s.shared).not.toContain('lang:en');
   });
 });
-
-import { suggestTags } from '../recommend/features';
 describe('feedback text -> suggested tags', () => {
   test('acting good, ending bad', () => {
     const s = suggestTags('Loved the acting but the ending fell flat.');

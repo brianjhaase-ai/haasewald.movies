@@ -1,7 +1,7 @@
 import { DarkTheme, Stack, ThemeProvider, router, useRootNavigationState } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getDb, pruneCache } from '@/lib/db';
@@ -9,6 +9,7 @@ import { getSettings } from '@/lib/db/repo';
 import { backfillFeatures } from '@/lib/engine';
 import { getSecret } from '@/lib/secrets';
 import { C, T } from '@/ui/theme';
+import { UpdatePrompt } from '@/ui/UpdatePrompt';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -20,13 +21,14 @@ const navTheme = {
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
+  const setupShown = useRef(false);
   const [fatal, setFatal] = useState<string | null>(null);
   const navState = useRootNavigationState();
 
   // Navigate only once the root navigator is mounted.
   useEffect(() => {
-    if (ready && needsSetup && navState?.key) {
-      setNeedsSetup(false);
+    if (ready && needsSetup && navState?.key && !setupShown.current) {
+      setupShown.current = true;
       router.push('/setup');
     }
   }, [ready, needsSetup, navState?.key]);
@@ -66,6 +68,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider value={navTheme}>
         <StatusBar style="light" />
+        <UpdatePrompt />
         <Stack
           screenOptions={{
             headerStyle: { backgroundColor: C.bg },

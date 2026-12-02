@@ -1,7 +1,7 @@
 import { DEFAULT_AVAILABILITY_PREFS, allowedClasses, isWatchable, summarizeAvailability, verifyAgainst } from '../availability';
 import { normalizeProviders } from '../api/tmdb';
 import { parseStreamingAvailability } from '../api/streamingAvailability';
-import { familyKey, isChannelProvider, providerSearchLink } from '../providers';
+import { familyKey, isChannelProvider, isUsualService, providerSearchLink } from '../providers';
 import type { Subscription } from '../types';
 
 // Shape of TMDB /movie/{id}/watch/providers (data by JustWatch).
@@ -47,6 +47,14 @@ describe('provider names', () => {
     expect(familyKey('HBO Max')).toBe('max');
     expect(familyKey('Peacock Premium Plus')).toBe('peacock');
   });
+  test('usual services preset picks your services, never channels or stores', () => {
+    for (const n of ['Amazon Prime Video', 'Amazon Prime Video with Ads', 'AMC+', 'Shudder', 'Paramount Plus', 'Peacock Premium', 'Hulu', 'Disney Plus', 'HBO Max', 'Starz', 'Apple TV Plus', 'Tubi TV', 'Plex', 'The Roku Channel', 'Pluto TV', 'Crackle', 'Fandango At Home Free']) {
+      expect([n, isUsualService(n)]).toEqual([n, true]);
+    }
+    for (const n of ['Amazon Video', 'AMC+ Amazon Channel', 'Starz Amazon Channel', 'Apple TV', 'Netflix', 'Kanopy', 'Hoopla', 'Xumo Play']) {
+      expect([n, isUsualService(n)]).toEqual([n, false]);
+    }
+  });
   test('search links are labelled as searches', () => {
     expect(providerSearchLink('Netflix', 'Wind River').url).toBe('https://www.netflix.com/search?q=Wind%20River');
     expect(providerSearchLink('AMC+ Amazon Channel', 'X').label).toBe('Search Prime Video');
@@ -57,34 +65,55 @@ describe('provider names', () => {
 describe('classification', () => {
   const raw = normalizeProviders(tmdbProviders, 'US', 1000);
 
-  test('Prime subscriber: channel title is NOT included; Prime-with-ads is free_ads; rental stays rental', () => {
+  test('Prime member without AMC+: AMC+ channel title is NOT included; rental stays rental', () => {
     const s = summarizeAvailability(raw, [prime], DEFAULT_AVAILABILITY_PREFS);
     const byName = Object.fromEntries(s.offers.map((o) => [`${o.providerName.trim()}|${o.monetization}`, o.cls]));
     expect(byName['AMC+ Amazon Channel|flatrate']).toBe('channel');
-    expect(byName['Amazon Prime Video with Ads|ads']).toBe('free_ads');
     expect(byName['Amazon Video|rent']).toBe('rent');
     expect(byName['Apple TV|buy']).toBe('buy');
-    expect(s.best).toBe('free_ads');
-    expect(s.includedProviders).toEqual([]);
-    expect(isWatchable(s, allowedClasses(DEFAULT_AVAILABILITY_PREFS))).toBe(false);
+    const strictNoPrime = summarizeAvailability(raw, [], DEFAULT_AVAILABILITY_PREFS);
+    expect(strictNoPrime.best).toBe('free_ads');
+    expect(isWatchable(strictNoPrime, allowedClasses(DEFAULT_AVAILABILITY_PREFS))).toBe(false);
   });
 
-  test('AMC+ standalone does not include the Amazon Channel listing by default', () => {
-    const s = summarizeAvailability(raw, [amcStandalone], DEFAULT_AVAILABILITY_PREFS);
+  test('strict mode: AMC+ standalone does not include the Amazon Channel listing', () => {
+    const s = summarizeAvailability(raw, [amcStandalone], { ...DEFAULT_AVAILABILITY_PREFS, channelEquivalence: false });
     expect(s.best).toBe('free_ads');
     expect(s.offers.find((o) => o.providerId === 528)?.cls).toBe('channel');
   });
 
-  test('AMC+ standalone + channel equivalence on => included, with explanation', () => {
-    const s = summarizeAvailability(raw, [amcStandalone], { ...DEFAULT_AVAILABILITY_PREFS, channelEquivalence: true });
+  test('default: AMC+ standalone counts the channel listing, shown simply as "AMC+"', () => {
+    const s = summarizeAvailability(raw, [amcStandalone], DEFAULT_AVAILABILITY_PREFS);
     expect(s.best).toBe('included');
-    expect(s.offers[0].reason).toMatch(/channel equivalence/);
+    expect(s.includedProviders).toEqual(['AMC+']); // both AMC+ listings collapse to one
+    expect(s.offers.filter((o) => o.cls === 'included')).toHaveLength(1);
+    expect(s.offers[0].reason).toBe('Included with your AMC+ subscription');
+    expect(providerSearchLink(s.offers[0].displayName!, 'X').url).toContain('amcplus.com');
+  });
+
+  test('channel equivalence never covers a service you do not pay for', () => {
+    const r = normalizeProviders({ results: { US: { flatrate: [{ provider_id: 1855, provider_name: 'Starz Amazon Channel' }] } } }, 'US');
+    expect(summarizeAvailability(r, [prime, amcStandalone], DEFAULT_AVAILABILITY_PREFS).best).toBe('channel');
+  });
+
+  test('free services you picked count as yours; others stay free_ads', () => {
+    const tubi: Subscription = { providerId: 73, name: 'Tubi TV', isChannel: false };
+    const s = summarizeAvailability(raw, [tubi], DEFAULT_AVAILABILITY_PREFS);
+    expect(s.best).toBe('included');
+    expect(s.includedProviders).toEqual(['Tubi TV']);
+    expect(s.offers.find((o) => o.providerName === 'Amazon Prime Video with Ads')?.cls).toBe('free_ads');
+  });
+
+  test('Prime member: Prime-with-ads listing counts as Prime', () => {
+    const s = summarizeAvailability(raw, [prime], DEFAULT_AVAILABILITY_PREFS);
+    expect(s.offers.find((o) => o.providerId === 2100)?.cls).toBe('included');
+    expect(s.includedProviders).toEqual(['Amazon Prime Video']);
   });
 
   test('Subscribed to the AMC+ Amazon Channel itself => included', () => {
     const s = summarizeAvailability(raw, [prime, amcAmazon], DEFAULT_AVAILABILITY_PREFS);
     expect(s.best).toBe('included');
-    expect(s.includedProviders).toEqual(['AMC+ Amazon Channel']);
+    expect(s.includedProviders).toEqual(['Amazon Prime Video', 'AMC+ Amazon Channel']);
   });
 
   test('tier equivalence: Netflix subscriber, listed under "Netflix basic with Ads"', () => {

@@ -86,7 +86,7 @@ describe('discover params', () => {
     expect(p.page).toBe('2');
   });
   test('monetization mapping', () => {
-    expect(monetizationFor(['included'])).toEqual(['flatrate']);
+    expect(monetizationFor(['included']).sort()).toEqual(['ads', 'flatrate', 'free']);
     expect(monetizationFor(['included', 'free_ads', 'rent']).sort()).toEqual(['ads', 'flatrate', 'free', 'rent']);
   });
 });

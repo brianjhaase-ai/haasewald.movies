@@ -110,7 +110,13 @@ export function toDiscoverParams(
 export function monetizationFor(classes: AvailabilityClass[]): string[] {
   const m = new Set<string>();
   for (const c of classes) {
-    if (c === 'included' || c === 'channel' || c === 'not_subscribed') m.add('flatrate');
+    if (c === 'channel' || c === 'not_subscribed') m.add('flatrate');
+    if (c === 'included') {
+      // Your services include free ones (Tubi, Pluto…), listed as free/ads.
+      m.add('flatrate');
+      m.add('free');
+      m.add('ads');
+    }
     if (c === 'free_ads') {
       m.add('free');
       m.add('ads');

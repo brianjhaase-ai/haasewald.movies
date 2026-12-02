@@ -36,7 +36,7 @@ export interface PagedResult<T> {
   results: T[];
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 type Json = any;
 
 function yearOf(date?: string | null): number | null {

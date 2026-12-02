@@ -107,6 +107,9 @@ export type AvailabilityClass =
 
 export interface ClassifiedOffer extends ProviderOffer {
   cls: AvailabilityClass;
+  /** Your service's name/logo when this offer counts as yours (e.g. "AMC+"). */
+  displayName?: string;
+  displayLogo?: string | null;
   /** Human explanation of why it got this class. */
   reason: string;
 }

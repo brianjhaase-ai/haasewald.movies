@@ -141,3 +141,30 @@ export const POPULAR_FAMILIES = [
   'shudder',
   'mubi',
 ];
+
+/**
+ * Your usual services, pre-selected on first setup (by family, so tier variants such as
+ * "Amazon Prime Video with Ads" come along). Add-on channels and stores are never included.
+ */
+export const MY_USUAL_SERVICES = [
+  'amazonprimevideo',
+  'amc+',
+  'shudder',
+  'paramount+',
+  'peacock',
+  'hulu',
+  'disney+',
+  'max',
+  'starz',
+  'appletv+',
+  'tubi',
+  'plex',
+  'therokuchannel',
+  'plutotv',
+  'crackle',
+  'fandangoathomefree',
+];
+
+export function isUsualService(name: string): boolean {
+  return !isChannelProvider(name) && !isStorefront(name) && MY_USUAL_SERVICES.includes(familyKey(name));
+}

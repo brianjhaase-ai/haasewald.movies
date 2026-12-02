@@ -85,7 +85,7 @@ export default function Home() {
             <Ionicons name="star-half-outline" size={26} color={C.accent} />
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Text style={T.h3}>Teach it your taste</Text>
-              <Text style={T.small}>Rate a few titles you've seen. {ctx.profile.feedbackCount}/5 so far.</Text>
+              <Text style={T.small}>Rate a few titles you’ve seen. {ctx.profile.feedbackCount}/5 so far.</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={C.muted} />
           </Card>

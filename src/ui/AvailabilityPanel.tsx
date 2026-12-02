@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
-import { CLASS_LABEL } from '@/lib/availability';
+import { CLASS_LABEL, offerName } from '@/lib/availability';
 import { imageUrl } from '@/lib/api/tmdb';
 import { providerSearchLink } from '@/lib/providers';
 import type { AvailabilityClass, AvailabilitySummary, ClassifiedOffer } from '@/lib/types';
@@ -30,14 +30,14 @@ const HEADLINE: Record<AvailabilityClass, { icon: React.ComponentProps<typeof Io
 };
 
 function OfferRow({ o, title }: { o: ClassifiedOffer; title: string }) {
-  const link = o.link ? { url: o.link, label: 'Open' } : providerSearchLink(o.providerName, title);
+  const link = o.link ? { url: o.link, label: 'Open' } : providerSearchLink(offerName(o), title);
   return (
     <Pressable
       onPress={() => Linking.openURL(link.url).catch(() => {})}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}
     >
-      {o.logoPath ? (
-        <Image source={{ uri: imageUrl(o.logoPath, 'w92') }} style={{ width: 34, height: 34, borderRadius: 8 }} />
+      {(o.displayLogo ?? o.logoPath) ? (
+        <Image source={{ uri: imageUrl(o.displayLogo ?? o.logoPath, 'w92') }} style={{ width: 34, height: 34, borderRadius: 8 }} />
       ) : (
         <View style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="tv-outline" size={16} color={C.muted} />
@@ -45,7 +45,7 @@ function OfferRow({ o, title }: { o: ClassifiedOffer; title: string }) {
       )}
       <View style={{ flex: 1, marginLeft: 10 }}>
         <Text style={{ color: C.text, fontWeight: '600' }}>
-          {o.providerName.trim()}
+          {offerName(o)}
           {o.price ? `  ${o.price}` : ''}
         </Text>
         <Text style={[T.small, { color: AVAIL_COLOR[o.cls] }]}>{o.reason}</Text>

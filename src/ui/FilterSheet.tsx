@@ -46,6 +46,8 @@ export function FilterSheet({
   const [resolving, setResolving] = useState(false);
   const [personError, setPersonError] = useState<string | null>(null);
 
+  // Reset the draft filters each time the sheet opens (deliberate).
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (visible) {
       setC(value);
@@ -54,6 +56,7 @@ export function FilterSheet({
       omdb.hasKey().then(setHasOmdb).catch(() => {});
     }
   }, [visible, value]);
+  /* eslint-enable react-hooks/set-state-in-effect */
   const mt: MediaType = c.mediaType === 'tv' ? 'tv' : 'movie';
   useEffect(() => {
     if (visible) tmdb.genres(mt).then(setGenres).catch(() => setGenres([]));

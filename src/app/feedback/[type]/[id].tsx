@@ -1,11 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { getUserTitle, upsertUserTitle } from '@/lib/db/repo';
+import { getUserTitle, upsertUserTitle , getSettings } from '@/lib/db/repo';
 import { rememberFeatures } from '@/lib/engine';
 import { ASPECTS, ASPECT_BY_KEY, suggestTags } from '@/lib/recommend/features';
 import { tmdb } from '@/lib/services';
-import { getSettings } from '@/lib/db/repo';
 import type { MediaType, TitleDetail } from '@/lib/types';
 import { Button, Chip, Input, Loading, SectionTitle, ToggleRow } from '@/ui/components';
 import { C, S, T } from '@/ui/theme';
@@ -121,7 +120,7 @@ export default function Feedback() {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {negative.map((a) => <Chip key={a.key} label={a.label} selected={tags.includes(a.key)} onPress={() => toggleTag(a.key)} color={C.danger} />)}
       </View>
-      <Text style={[T.small, { marginBottom: 6, marginTop: 12 }]}>Describe it (counts as a plus if you liked it, a minus if you didn't)</Text>
+      <Text style={[T.small, { marginBottom: 6, marginTop: 12 }]}>Describe it (counts as a plus if you liked it, a minus if you didn’t)</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {neutral.map((a) => <Chip key={a.key} label={a.label} selected={tags.includes(a.key)} onPress={() => toggleTag(a.key)} />)}
       </View>

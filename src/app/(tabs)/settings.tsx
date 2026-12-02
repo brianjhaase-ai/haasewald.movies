@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View , Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AI_MODELS, getSettings, getSubscriptions, updateSettings } from '@/lib/db/repo';
 import { clearCache } from '@/lib/db';
@@ -9,7 +9,6 @@ import { getSecret } from '@/lib/secrets';
 import { Card, Chip, SectionTitle, ToggleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
-import { Alert } from 'react-native';
 
 export default function Settings() {
   const insets = useSafeAreaInsets();

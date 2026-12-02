@@ -28,20 +28,20 @@ export default function Setup() {
         <>
           <Text style={[T.h1, { marginTop: 16 }]}>Step 1 of 2 · Connect data sources</Text>
           <Text style={[T.body, { marginVertical: 10 }]}>
-            Only the TMDB key is required (free). It provides all movie/TV data and streaming availability (from JustWatch). The others are optional and can be added later in Settings.
+            Only the TMDB key is required (free). It provides all movie/TV data and streaming availability (from JustWatch). The Streaming Availability key (free) double-checks where titles are streaming and adds direct links. OMDb (free) adds IMDb ratings. Optional keys can be added later in Settings.
           </Text>
           <KeysExplainer />
           <KeyRow name="tmdb" />
+          <KeyRow name="rapidapi" />
           <KeyRow name="omdb" />
-          <KeyRow name="anthropic" />
           <Button label="Next: choose your services" icon="arrow-forward" disabled={!state.data?.tmdb} onPress={() => setStep(2)} />
           {!state.data?.tmdb && <Text style={[T.small, { marginTop: 8, textAlign: 'center' }]}>Add a working TMDB key to continue.</Text>}
         </>
       ) : (
         <>
           <Text style={[T.h1, { marginTop: 16 }]}>Step 2 of 2 · Your streaming services</Text>
-          <Text style={[T.body, { marginVertical: 10 }]}>Pick what you pay for. You can change this any time.</Text>
-          <ServicesEditor compact />
+          <Text style={[T.body, { marginVertical: 10 }]}>Your usual services are already selected. Check the list, tap any to remove, and add others below. You can change this any time.</Text>
+          <ServicesEditor compact preselect />
           <View style={{ height: 16 }} />
           <Button label={state.data?.subs ? 'Done' : 'Skip for now'} icon="checkmark" onPress={finish} />
         </>

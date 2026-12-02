@@ -15,7 +15,7 @@ export const DEFAULT_AVAILABILITY_PREFS: AvailabilityPrefs = {
   includeChannels: false,
   includeRent: false,
   includeBuy: false,
-  channelEquivalence: false,
+  channelEquivalence: true,
 };
 
 /** Lower = better for the viewer. */
@@ -81,9 +81,20 @@ export function classifyOffer(
     case 'buy':
       return { ...offer, cls: 'buy', reason: `Purchase on ${name}` };
     case 'free':
-      return { ...offer, cls: 'free_ads', reason: `Free on ${name}` };
-    case 'ads':
-      return { ...offer, cls: 'free_ads', reason: `Free with ads on ${name}` };
+    case 'ads': {
+      // A free service you picked (Tubi, Pluto, Prime's free-with-ads…) counts as yours.
+      const match = findSubscriptionMatch(offer, subs, prefs);
+      if (match) {
+        return {
+          ...offer,
+          cls: 'included',
+          displayName: match.sub.name,
+          displayLogo: match.sub.logoPath ?? offer.logoPath,
+          reason: offer.monetization === 'ads' ? `Free with ads on ${match.sub.name}` : `Free on ${match.sub.name}`,
+        };
+      }
+      return { ...offer, cls: 'free_ads', reason: offer.monetization === 'ads' ? `Free with ads on ${name}` : `Free on ${name}` };
+    }
     case 'flatrate': {
       if (isStorefront(name)) {
         // A storefront listed as "subscription" is ambiguous; never claim it is included.
@@ -91,20 +102,26 @@ export function classifyOffer(
       }
       const match = findSubscriptionMatch(offer, subs, prefs);
       if (match) {
-        const reason =
-          match.how === 'exact'
-            ? `Included with your ${match.sub.name} subscription`
-            : match.how === 'tier'
-              ? `Included with your ${match.sub.name} subscription (listed as ${name})`
-              : `Listed as ${name}; you subscribe to ${match.sub.name} directly (channel equivalence is on)`;
-        return { ...offer, cls: 'included', reason };
+        // Always show the service you actually pay for (e.g. "AMC+", not "AMC+ Amazon Channel").
+        return {
+          ...offer,
+          cls: 'included',
+          displayName: match.sub.name,
+          displayLogo: match.sub.logoPath ?? offer.logoPath,
+          reason: `Included with your ${match.sub.name} subscription`,
+        };
       }
       if (isChannel(offer)) {
-        return { ...offer, cls: 'channel', reason: `Needs the ${name} add-on, which you haven’t added` };
+        return { ...offer, cls: 'channel', reason: `Needs the ${name} add-on, which you haven\u2019t added` };
       }
-      return { ...offer, cls: 'not_subscribed', reason: `Subscription on ${name}, which you don’t have` };
+      return { ...offer, cls: 'not_subscribed', reason: `Subscription on ${name}, which you don\u2019t have` };
     }
   }
+}
+
+/** Name to show for an offer: your service's name when it's one of yours. */
+export function offerName(o: ClassifiedOffer): string {
+  return (o.displayName ?? o.providerName).trim();
 }
 
 export function summarizeAvailability(
@@ -129,16 +146,16 @@ export function summarizeAvailability(
       (a, b) =>
         CLASS_RANK[a.cls] - CLASS_RANK[b.cls] || (a.displayPriority ?? 999) - (b.displayPriority ?? 999),
     );
-  // De-duplicate identical provider+class pairs (same provider can appear for free & ads).
+  // De-duplicate: same service + class shown once (e.g. "AMC+" and its Amazon listing).
   const seen = new Set<string>();
   const deduped = offers.filter((o) => {
-    const k = `${o.providerId}:${o.cls}`;
+    const k = o.cls === 'included' ? `name:${offerName(o)}` : `${o.providerId}:${o.cls}`;
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
   });
   const includedProviders = Array.from(
-    new Set(deduped.filter((o) => o.cls === 'included').map((o) => o.providerName)),
+    new Set(deduped.filter((o) => o.cls === 'included').map((o) => offerName(o))),
   );
   return {
     best: deduped[0]?.cls ?? 'unknown',

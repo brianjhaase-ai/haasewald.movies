@@ -1,7 +1,7 @@
 import { ApiError, DAY, fetchJson, type KVCache } from '../cache';
 import type { ExternalRatings } from '../types';
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 
 export function parseOmdb(j: any, fetchedAt = Date.now()): ExternalRatings {
   if (j?.Response === 'False') {
