@@ -41,6 +41,7 @@ export default function Settings() {
       <Item icon="person-circle-outline" title="Taste Profile" sub="See and correct what the app has learned" onPress={() => router.push('/settings/profile')} />
       <Item icon="options-outline" title="Recommendation Weights" sub="How much each factor counts" onPress={() => router.push('/settings/weights')} />
       <Item icon="eye-outline" title="Mark What You’ve Seen" sub="Quickly mark and rate movies you’ve watched" onPress={() => router.push('/quickrate')} />
+      <Item icon="cloud-upload-outline" title="Import from IMDb or Letterboxd" sub="Bring in ratings, watched and watchlist" onPress={() => router.push('/settings/import')} />
       {d && (
         <Card style={{ marginTop: 6 }}>
           <Text style={T.h3}>Home & search defaults</Text>

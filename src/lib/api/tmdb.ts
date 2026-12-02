@@ -171,6 +171,7 @@ export interface TmdbClient {
   searchKeyword(q: string): Promise<{ id: number; name: string }[]>;
   searchPerson(q: string): Promise<{ id: number; name: string; knownFor?: string }[]>;
   trending(mediaType: MediaType): Promise<TitleSummary[]>;
+  findByImdbId(imdbId: string): Promise<TitleSummary | null>;
 }
 
 export function createTmdbClient(getKey: () => Promise<string | null>, cache: KVCache): TmdbClient {
@@ -286,6 +287,14 @@ export function createTmdbClient(getKey: () => Promise<string | null>, cache: KV
           knownFor: p.known_for_department,
         })),
       ),
+    findByImdbId: (imdbId) =>
+      cached(`tmdb:find:${imdbId}`, 30 * DAY, async () => {
+        const j = await authed(`/find/${imdbId}`, { external_source: 'imdb_id' });
+        const m = (j.movie_results ?? [])[0];
+        if (m) return normalizeSummary(m, 'movie');
+        const t = (j.tv_results ?? [])[0];
+        return t ? normalizeSummary(t, 'tv') : null;
+      }),
     trending: (mediaType) =>
       cached(`tmdb:trending:${mediaType}`, 6 * HOUR, async () =>
         paged(await authed(`/trending/${mediaType}/week`), mediaType).results,

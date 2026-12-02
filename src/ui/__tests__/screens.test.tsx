@@ -140,6 +140,7 @@ jest.mock('@/lib/services', () => {
       searchKeyword: async (q: string) => [{ id: 99, name: q }],
       searchPerson: async (q: string) => [{ id: 77, name: q }],
       trending: async () => list(),
+      findByImdbId: async (imdbId: string) => (imdbId === 'tt1' ? normalizeSummary({ ...catalog[1], media_type: 'movie' }, 'movie') : null),
     },
     omdb: { hasKey: async () => false, ratings: async () => null, testKey: async () => true },
     streamingAvailability: { hasKey: async () => false, lookup: async () => null },
@@ -195,6 +196,7 @@ const SCREENS: [string, () => React.ComponentType, Record<string, string>][] = [
   ['Setup', () => require('@/app/setup').default, {}],
   ['QuickRate', () => require('@/app/quickrate').default, {}],
   ['Pick', () => require('@/app/pick').default, {}],
+  ['Import', () => require('@/app/settings/import').default, {}],
 ];
 
 jest.setTimeout(20000);
@@ -339,6 +341,24 @@ describe('key flows', () => {
     await fireEvent.press(screen.getByText('Save'));
     await waitFor(() => expect(screen.getByText(/to your Watchlist/)).toBeTruthy());
     expect((global as any).__repo.users.some((u: any) => u.skipped)).toBe(true);
+  });
+
+  test('Import: IMDb ratings are matched, saved as seen+rated, existing ratings kept', async () => {
+    const { runImport } = require('@/lib/importIo');
+    const { parseImport } = require('@/lib/importRatings');
+    const parsed = parseImport(
+      'Const,Your Rating,Date Rated,Title,Title Type,Year\ntt1,9,2023-01-02,Wind River,Movie,2017\ntt999,7,2023-01-02,Nowhere,Movie,2001',
+    );
+    const progress: number[] = [];
+    const r = await runImport(parsed, (p: any) => progress.push(p.done));
+    expect(r.imported).toBe(1);
+    expect(r.notFound).toEqual(['Nowhere (2001)']);
+    expect(progress[progress.length - 1]).toBe(2);
+    const wr = (global as any).__repo.users.find((u: any) => u.id === 1);
+    expect(wr).toMatchObject({ rating: 9, watched: true });
+    // Import again: nothing overwritten.
+    const again = await runImport(parsed, () => {});
+    expect(again.alreadyHad).toBe(1);
   });
 });
 
