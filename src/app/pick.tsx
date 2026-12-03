@@ -24,6 +24,7 @@ export default function Pick() {
   const [short, setShort] = useState(false);
   const [index, setIndex] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
+  const [askWhy, setAskWhy] = useState(false);
 
   const q = useAsync(
     async () => {
@@ -44,6 +45,7 @@ export default function Pick() {
 
   const next = (msg?: string) => {
     setFlash(msg ?? null);
+    setAskWhy(false);
     setIndex((i) => i + 1);
   };
   const remember = async (fn: () => Promise<unknown>) => {
@@ -56,6 +58,18 @@ export default function Pick() {
     remember(() => upsertUserTitle(t!.detail.mediaType, t!.detail.id, { title: t!.detail.title, posterPath: t!.detail.posterPath, year: t!.detail.year, skipped: true })).then(() =>
       next(),
     );
+  // "Not for me": a real dislike (unlike "Not tonight"). An optional reason teaches it what to avoid.
+  const notForMe = (reason?: string) =>
+    remember(() =>
+      upsertUserTitle(t!.detail.mediaType, t!.detail.id, {
+        title: t!.detail.title,
+        posterPath: t!.detail.posterPath,
+        year: t!.detail.year,
+        notInterested: true,
+        watchlist: false,
+        ...(reason ? { tags: [reason] } : {}),
+      }),
+    ).then(() => next(`Got it. Fewer like “${t!.detail.title}”${reason ? ` (${WHY.find((w) => w.key === reason)?.label.toLowerCase()})` : ''}`));
   const seenIt = () => remember(() => setSeen(t!.detail, true)).then(() => next(`Marked “${t!.detail.title}” as seen`));
   const save = () =>
     remember(() => upsertUserTitle(t!.detail.mediaType, t!.detail.id, { title: t!.detail.title, posterPath: t!.detail.posterPath, year: t!.detail.year, watchlist: true })).then(() =>
@@ -118,11 +132,30 @@ export default function Pick() {
               </View>
             ) : null}
           </View>
+          {askWhy ? (
+            <View style={{ padding: 14, borderTopWidth: 1, borderTopColor: C.border }}>
+              <Text style={[T.h3, { marginBottom: 8 }]}>What puts you off? (optional)</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {WHY.map((w) => (
+                  <Chip key={w.key} label={w.label} onPress={() => notForMe(w.key)} />
+                ))}
+              </View>
+              <View style={{ flexDirection: 'row', gap: 18, marginTop: 12 }}>
+                <Pressable onPress={() => notForMe()} hitSlop={8} accessibilityRole="button">
+                  <Text style={{ color: C.accent, fontWeight: '700' }}>Just not interested</Text>
+                </Pressable>
+                <Pressable onPress={() => setAskWhy(false)} hitSlop={8} accessibilityRole="button">
+                  <Text style={T.small}>Cancel</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
           <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.border }}>
             <PickButton icon="close" label="Not tonight" color={C.muted} onPress={notTonight} />
+            <PickButton icon="ban-outline" label="Not for me" color={C.warn} onPress={() => setAskWhy(true)} />
             <PickButton icon="eye-outline" label="Seen it" color={C.ok} onPress={seenIt} />
             <PickButton icon="bookmark-outline" label="Save" color={C.info} onPress={save} />
-            <PickButton icon="play" label="Watch this" color={C.accent} onPress={() => openTitle(t.detail.mediaType, t.detail.id)} />
+            <PickButton icon="play" label="Watch" color={C.accent} onPress={() => openTitle(t.detail.mediaType, t.detail.id)} />
           </View>
         </View>
       )}
@@ -133,11 +166,22 @@ export default function Pick() {
   );
 }
 
+/** Reasons map to the same taste tags as the rating screen, so they feed the taste profile. */
+const WHY: { key: string; label: string }[] = [
+  { key: 'violent', label: 'Too violent' },
+  { key: 'dark-tone', label: 'Too dark' },
+  { key: 'romantic', label: 'Romance-heavy' },
+  { key: 'funny', label: 'Silly / comedy' },
+  { key: 'slow-pacing', label: 'Looks slow' },
+  { key: 'too-long', label: 'Too long' },
+  { key: 'cheesy', label: 'Cheesy' },
+];
+
 function PickButton({ icon, label, color, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; color: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 72, paddingVertical: 14, opacity: pressed ? 0.6 : 1 })}>
       <Ionicons name={icon} size={26} color={color} />
-      <Text style={{ color, fontSize: 13, fontWeight: '700', marginTop: 4 }}>{label}</Text>
+      <Text style={{ color, fontSize: 12.5, fontWeight: '700', marginTop: 4, textAlign: 'center' }} numberOfLines={2}>{label}</Text>
     </Pressable>
   );
 }

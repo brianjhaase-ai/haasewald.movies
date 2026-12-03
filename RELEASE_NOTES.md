@@ -1,3 +1,7 @@
+Version 0.1.16: Not for me
+
+- Pick for me: new Not for me button. Tell it you're not interested (optionally why: too violent, too slow…) and it shows fewer like that.
+
 Version 0.1.15: the Family Feature look
 
 - New app icon: the Family Feature logo (clapperboard, family and film strip).
