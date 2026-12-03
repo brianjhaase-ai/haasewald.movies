@@ -16,7 +16,7 @@ describe('in-app update prompt', () => {
   test('asks when a newer version exists, and Update now starts the download', async () => {
     mockCheckNow.mockResolvedValue(info);
     const { UpdatePrompt } = require('@/ui/UpdatePrompt');
-    await render(<UpdatePrompt />);
+    await render(<UpdatePrompt firstCheckDelayMs={0} />);
     expect(await screen.findByText('Update available')).toBeTruthy();
     expect(screen.getByText(/Version 0.2.0 is ready \(you have 0.1.1\)/)).toBeTruthy();
     await fireEvent.press(screen.getByText('Update now'));
@@ -26,11 +26,11 @@ describe('in-app update prompt', () => {
   test('stays quiet when up to date or offline', async () => {
     mockCheckNow.mockResolvedValueOnce(null);
     const { UpdatePrompt } = require('@/ui/UpdatePrompt');
-    await render(<UpdatePrompt />);
+    await render(<UpdatePrompt firstCheckDelayMs={0} />);
     await settle();
     expect(screen.queryByText('Update available')).toBeNull();
     mockCheckNow.mockRejectedValueOnce(new Error('offline'));
-    await render(<UpdatePrompt />);
+    await render(<UpdatePrompt firstCheckDelayMs={0} />);
     await settle();
     expect(screen.queryByText('Update available')).toBeNull();
   });
@@ -38,7 +38,7 @@ describe('in-app update prompt', () => {
   test('Later dismisses it', async () => {
     mockCheckNow.mockResolvedValue(info);
     const { UpdatePrompt } = require('@/ui/UpdatePrompt');
-    await render(<UpdatePrompt />);
+    await render(<UpdatePrompt firstCheckDelayMs={0} />);
     await fireEvent.press(await screen.findByText('Later'));
     await waitFor(() => expect(screen.queryByText('Update available')).toBeNull());
   });

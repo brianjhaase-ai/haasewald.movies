@@ -244,6 +244,21 @@ export function createTmdbClient(getKey: () => Promise<string | null>, cache: KV
     return limited(() => fetchJson('TMDB', `${BASE}${path}?${qs.toString()}`, { headers }));
   }
 
+  /** Where a title streams in one country, kept a day (only that country is stored). */
+  async function providersFor(mediaType: MediaType, id: number, region: string, force = false): Promise<RawAvailability> {
+    const key = `tmdb:providers2:${mediaType}:${id}:${region}`;
+    const { data: raw, fetchedAt } = await cachedAt<Json>(
+      key,
+      DAY,
+      async () => {
+        const all = await authed(`/${mediaType}/${id}/watch/providers`);
+        return { results: { [region]: all?.results?.[region] } };
+      },
+      force,
+    );
+    return normalizeProviders(raw, region, fetchedAt);
+  }
+
   // Identical requests already on their way (e.g. two Home rows wanting the same title) share one download.
   const inflight = new Map<string, Promise<{ data: unknown; fetchedAt: number }>>();
 
@@ -329,26 +344,27 @@ export function createTmdbClient(getKey: () => Promise<string | null>, cache: KV
         mediaType === 'movie'
           ? 'credits,keywords,external_ids,videos,release_dates,watch/providers'
           : 'credits,keywords,external_ids,videos,content_ratings,watch/providers';
-      // Stored slimmed for this region (see slimDetail).
-      const key = `tmdb:detail2:${mediaType}:${id}:${region}`;
+      // Stored slimmed for this region (see slimDetail). The title's information (plot, cast, genres)
+      // rarely changes, so it is kept for weeks; only where it streams is refreshed daily, with a small
+      // separate request. TV is kept for a week so new seasons show up.
+      const key = `tmdb:detail3:${mediaType}:${id}:${region}`;
       const memoKey = key;
       const memo = detailMemo.get(memoKey);
       if (memo && !opts?.force && Date.now() - memo.at < DAY) return memo.value;
-      const { data: raw, fetchedAt } = await cachedAt<Json>(key, DAY, async () => slimDetail(await authed(`/${mediaType}/${id}`, { append_to_response: append }), region), opts?.force);
-      const value = {
-        detail: normalizeDetail(raw, mediaType, region),
-        availability: normalizeProviders(raw['watch/providers'], region, fetchedAt),
-      };
+      const infoAge = mediaType === 'movie' ? 30 * DAY : 7 * DAY;
+      const { data: raw, fetchedAt } = await cachedAt<Json>(key, infoAge, async () => slimDetail(await authed(`/${mediaType}/${id}`, { append_to_response: append }), region), opts?.force);
+      let availability = normalizeProviders(raw['watch/providers'], region, fetchedAt);
+      if (Date.now() - fetchedAt > DAY) {
+        // Offline: keep the last known streaming info rather than failing the whole title.
+        availability = await providersFor(mediaType, id, region).catch(() => availability);
+      }
+      const value = { detail: normalizeDetail(raw, mediaType, region), availability };
       detailMemo.delete(memoKey);
-      detailMemo.set(memoKey, { at: fetchedAt, value });
+      detailMemo.set(memoKey, { at: availability.fetchedAt, value });
       if (detailMemo.size > MEMO_MAX) detailMemo.delete(detailMemo.keys().next().value as string);
       return value;
     },
-    async watchProviders(mediaType, id, region, opts) {
-      const key = `tmdb:providers-for:${mediaType}:${id}`;
-      const { data: raw, fetchedAt } = await cachedAt<Json>(key, DAY, () => authed(`/${mediaType}/${id}/watch/providers`), opts?.force);
-      return normalizeProviders(raw, region, fetchedAt);
-    },
+    watchProviders: (mediaType, id, region, opts) => providersFor(mediaType, id, region, opts?.force),
     recommendations: (mediaType, id, page = 1) =>
       cached(`tmdb:recs:${mediaType}:${id}:${page}`, 3 * DAY, async () =>
         paged(await authed(`/${mediaType}/${id}/recommendations`, { page: String(page) }), mediaType).results,

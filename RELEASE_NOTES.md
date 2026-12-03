@@ -1,3 +1,11 @@
+Version 0.1.21: faster again
+
+- Title information (plot, cast, genres) is kept for weeks instead of a day; only where it streams is refreshed daily, with a much smaller download.
+- Pick something for tonight loads further ahead and downloads the next posters early, so tapping on is instant.
+- The app opens faster: housekeeping (backup, cleanup, household sync, update check) waits a few seconds.
+- Saving downloaded information is done in batches, so scrolling stays smooth while Home loads.
+- The big picture at the top of Home is downloaded at the size your screen needs.
+
 Version 0.1.20: trailers in the app, and a faster app
 
 - Watch trailer now plays right inside the app instead of opening YouTube. Switch between trailers, teasers and clips, and tap the full-screen button for full screen.

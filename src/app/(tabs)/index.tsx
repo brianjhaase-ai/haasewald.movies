@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { PixelRatio, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { imageUrl } from '@/lib/api/tmdb';
@@ -72,7 +72,7 @@ export default function Home() {
       {hero ? (
         <Pressable onPress={() => openTitle(hero.detail.mediaType, hero.detail.id)} onLongPress={() => titleMenu(hero)}>
           <View style={{ height: Math.min(width * 0.82, 360) }}>
-            <Image source={{ uri: imageUrl(hero.detail.backdropPath ?? hero.detail.posterPath, 'w1280') }} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" transition={250} />
+            <Image source={{ uri: imageUrl(hero.detail.backdropPath ?? hero.detail.posterPath, width * PixelRatio.get() > 800 ? 'w1280' : 'w780') }} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" transition={250} />
             <LinearGradient colors={['#020A2600', '#020A2666', '#020A26EE', C.bg]} locations={[0, 0.45, 0.82, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
             <View style={{ position: 'absolute', top: insets.top + 12, left: S.pad, right: S.pad, flexDirection: 'row', alignItems: 'center' }}>
               <Wordmark />

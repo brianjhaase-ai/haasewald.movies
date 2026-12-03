@@ -101,9 +101,17 @@ export default function Pick() {
   }, [mt, short, JSON.stringify(who)]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetching the next batch
-    if (!done && !error && list.length > 0 && index >= list.length - 4) void loadMore();
+    if (!done && !error && list.length > 0 && index >= list.length - 6) void loadMore();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, list.length, done, error]);
+  // Download the next few posters now, so tapping on shows the picture at once.
+  useEffect(() => {
+    const urls = list
+      .slice(index + 1, index + 4)
+      .map((x) => imageUrl(x.detail.posterPath ?? x.detail.backdropPath, 'w780'))
+      .filter((u): u is string => !!u);
+    if (urls.length) Image.prefetch(urls).catch(() => {});
+  }, [index, list]);
 
   const t: ScoredTitle | undefined = list[index];
 

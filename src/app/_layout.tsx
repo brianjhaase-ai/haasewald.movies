@@ -52,12 +52,14 @@ export default function RootLayout() {
         if (!tmdbKey || !settings.onboarded) {
           setNeedsSetup(true);
         } else {
-          // Housekeeping in the background.
-          pruneCache().catch(() => {});
-          backfillFeatures().catch(() => {});
-          startHouseholdAutoSync();
-          publishDefaultKeys().catch(() => {});
-          runAutoBackup().catch(() => {});
+          // Housekeeping waits a few seconds so the first screen gets the phone's full attention.
+          setTimeout(() => {
+            pruneCache().catch(() => {});
+            backfillFeatures().catch(() => {});
+            startHouseholdAutoSync();
+            publishDefaultKeys().catch(() => {});
+            runAutoBackup().catch(() => {});
+          }, 4000);
           AppState.addEventListener('change', (st) => {
             if (st === 'active') runAutoBackup().catch(() => {});
           });

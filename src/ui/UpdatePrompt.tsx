@@ -13,7 +13,7 @@ const RESUME_GAP_MS = 5 * 60 * 1000; // re-check when returning to the app after
  * Checks GitHub Releases every time the app is opened (cold start, or coming back after a
  * few minutes away). If a newer version exists, asks right away. Never notifies outside the app.
  */
-export function UpdatePrompt() {
+export function UpdatePrompt({ firstCheckDelayMs = 4000 }: { firstCheckDelayMs?: number } = {}) {
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [state, setState] = useState<'idle' | 'downloading' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -36,8 +36,8 @@ export function UpdatePrompt() {
 
   useEffect(() => {
     // Check on open (async network call; state is set after it resolves).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    check();
+    // A few seconds after opening, so it doesn't compete with the first screen.
+    const first = setTimeout(() => check(), firstCheckDelayMs);
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'background') backgroundedAt.current = Date.now();
       if (s === 'active') {
@@ -45,8 +45,11 @@ export function UpdatePrompt() {
         if (away >= RESUME_GAP_MS || Date.now() - lastCheck.current > 6 * 3600_000) check();
       }
     });
-    return () => sub.remove();
-  }, [check]);
+    return () => {
+      clearTimeout(first);
+      sub.remove();
+    };
+  }, [check, firstCheckDelayMs]);
 
   const update = async () => {
     if (!info) return;

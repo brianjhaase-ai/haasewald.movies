@@ -197,3 +197,33 @@ describe('backup round trip', () => {
     expect(() => validateBackup({ foo: 1 })).toThrow(/not a Family Feature/);
   });
 });
+
+describe('slimDetail (smaller saved title info)', () => {
+  const { slimDetail, normalizeDetail } = require('@/lib/api/tmdb');
+  const full = {
+    id: 1,
+    title: 'Example',
+    genres: [{ id: 18, name: 'Drama' }],
+    credits: {
+      cast: Array.from({ length: 40 }, (_, i) => ({ id: i, name: `Actor ${i}`, character: 'X', profile_path: null, popularity: 3 })),
+      crew: [
+        { id: 900, name: 'Dee Rector', job: 'Director', department: 'Directing' },
+        { id: 901, name: 'Wri Ter', job: 'Screenplay', department: 'Writing' },
+        { id: 902, name: 'Grip', job: 'Key Grip', department: 'Crew' },
+      ],
+    },
+    release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'PG-13' }] }, { iso_3166_1: 'DE', release_dates: [] }] },
+    videos: { results: [{ key: 'abc', site: 'YouTube', type: 'Trailer', name: 'T' }, { key: 'v', site: 'Vimeo', type: 'Trailer', name: 'V' }] },
+    'watch/providers': { results: { US: { flatrate: [{ provider_id: 8 }] }, GB: { flatrate: [] } } },
+  };
+
+  test('keeps what the app shows and drops the rest', () => {
+    const slim = slimDetail(full, 'US');
+    expect(slim.credits.cast).toHaveLength(15);
+    expect(slim.credits.crew.map((c: { name: string }) => c.name)).toEqual(['Dee Rector', 'Wri Ter']);
+    expect(slim.release_dates.results).toHaveLength(1);
+    expect(slim.videos.results).toHaveLength(1);
+    expect(Object.keys(slim['watch/providers'].results)).toEqual(['US']);
+    expect(normalizeDetail(slim, 'movie', 'US')).toEqual(normalizeDetail(full, 'movie', 'US'));
+  });
+});
