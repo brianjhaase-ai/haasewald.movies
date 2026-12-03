@@ -49,6 +49,8 @@ const config: ExpoConfig = {
   ],
   experiments: {
     typedRoutes: false,
+    // Screens redraw only the parts that changed (React Compiler, built into Expo).
+    reactCompiler: true,
   },
   extra: {
     // Household sync across phones uses the same free Firebase project as the Haasewald GPS app.

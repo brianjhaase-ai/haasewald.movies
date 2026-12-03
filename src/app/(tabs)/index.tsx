@@ -2,8 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { PixelRatio, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { AppState, PixelRatio, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { imageUrl } from '@/lib/api/tmdb';
@@ -51,6 +51,16 @@ export default function Home() {
     return { ...h, key: homeKey };
   }, [homeKey], [...topics]);
   const ctxState = useAsync(loadCtx, [], [...topics]);
+  // Back in the app after a while: refresh Home quietly (the last picks stay on screen meanwhile).
+  const reloadHome = home.reload;
+  useEffect(() => {
+    let leftAt = 0;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background') leftAt = Date.now();
+      if (st === 'active' && leftAt && Date.now() - leftAt > 30 * 60_000) reloadHome();
+    });
+    return () => sub.remove();
+  }, [reloadHome]);
   const shown = home.data?.key === homeKey ? home.data : cached.data?.key === homeKey ? cached.data : home.data;
   const updating = home.loading && !!shown;
 

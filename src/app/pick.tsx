@@ -7,7 +7,7 @@ import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { imageUrl } from '@/lib/api/tmdb';
 import { getPeople, upsertUserTitle } from '@/lib/db/repo';
-import { diversify, loadCtx, othersSaw, profileFor, rememberFeatures, runSearch, setSeen, sortResults, type ForWhom, type ScoredTitle } from '@/lib/engine';
+import { PICK_TIERS, diversify, loadCtx, othersSaw, profileFor, rememberFeatures, runSearch, setSeen, sortResults, type ForWhom, type ScoredTitle } from '@/lib/engine';
 import type { MediaType } from '@/lib/types';
 import { Chip, Empty, ErrorBox, Loading, ProviderBadge, ScoreBadge, openTitle } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
@@ -247,12 +247,6 @@ export default function Pick() {
 }
 
 /** Reasons map to the same taste tags as the rating screen, so they feed the taste profile. */
-const PICK_TIERS = [
-  { minTmdb: 6, minVotes: 150 },
-  { minTmdb: 5.5, minVotes: 40 },
-  { minTmdb: 5, minVotes: 10 },
-];
-
 const WHY: { key: string; label: string }[] = [
   { key: 'violent', label: 'Too violent' },
   { key: 'dark-tone', label: 'Too dark' },

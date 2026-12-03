@@ -818,3 +818,19 @@ export async function setSeen(detail: TitleDetail, seen: boolean): Promise<void>
     ...(seen ? { watchlist: false } : { rating: null, thumb: 0 }),
   });
 }
+
+/** Pick for tonight works through these quality bars in turn, best first. */
+export const PICK_TIERS = [
+  { minTmdb: 6, minVotes: 150 },
+  { minTmdb: 5.5, minVotes: 40 },
+  { minTmdb: 5, minVotes: 10 },
+];
+
+/**
+ * Get Pick for tonight ready in the background: runs the same first search Pick makes when it
+ * opens (movies, for you), so its downloads are already saved when you tap it.
+ */
+export async function warmPick(): Promise<void> {
+  const ctx = await loadCtx();
+  await runSearch({ mediaType: 'movie', watched: 'unwatched', sort: 'personal', ...PICK_TIERS[0], runtimeMax: undefined }, { pages: 3, startPage: 1, profile: profileFor(ctx, 'me') });
+}

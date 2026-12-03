@@ -1,3 +1,10 @@
+Version 0.1.22: smoother and smaller
+
+- Pick something for tonight is prepared in the background a few seconds after the app opens, so it's ready when you tap it.
+- Coming back to the app after half an hour or more quietly refreshes Home (your last picks stay on screen meanwhile).
+- Screens redraw only what changed, so scrolling and tapping feel smoother.
+- Smaller app download: unused pictures and image decoders are left out.
+
 Version 0.1.21: faster again
 
 - Title information (plot, cast, genres) is kept for weeks instead of a day; only where it streams is refreshed daily, with a much smaller download.

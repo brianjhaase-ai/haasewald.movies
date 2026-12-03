@@ -9,7 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { runAutoBackup } from '@/lib/backupIo';
 import { getDb, pruneCache } from '@/lib/db';
 import { getSettings } from '@/lib/db/repo';
-import { backfillFeatures } from '@/lib/engine';
+import { backfillFeatures, warmPick } from '@/lib/engine';
 import { adoptDefaultKeys, publishDefaultKeys } from '@/lib/household/defaultKeys';
 import { startHouseholdAutoSync } from '@/lib/household/syncIo';
 import { getSecret } from '@/lib/secrets';
@@ -60,6 +60,8 @@ export default function RootLayout() {
             publishDefaultKeys().catch(() => {});
             runAutoBackup().catch(() => {});
           }, 4000);
+          // Then get Pick for tonight ready, once Home has had its turn.
+          setTimeout(() => warmPick().catch(() => {}), 12000);
           AppState.addEventListener('change', (st) => {
             if (st === 'active') runAutoBackup().catch(() => {});
           });

@@ -90,12 +90,13 @@ jobs:
           # Household sync (Firebase). Not a password: the database rules and the household code protect the data.
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
         # arm64-v8a covers every Android phone sold in the last several years and keeps the APK small.
+        # Smaller app: drop unused resources, and GIF/WebP decoders the app never uses (images go through expo-image).
         # Retry once: dependency downloads from public repositories occasionally fail briefly.
         run: |
-          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon || {
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a -Pandroid.enableShrinkResourcesInReleaseBuilds=true -Pexpo.gif.enabled=false -Pexpo.webp.enabled=false --no-daemon || {
             echo "::warning::Build failed, retrying once in 60s (often a temporary download problem)"
             sleep 60
-            ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --refresh-dependencies
+            ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a -Pandroid.enableShrinkResourcesInReleaseBuilds=true -Pexpo.gif.enabled=false -Pexpo.webp.enabled=false --no-daemon --refresh-dependencies
           }
 
       - name: Sign APK
