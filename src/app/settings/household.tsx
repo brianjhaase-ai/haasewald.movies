@@ -1,12 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Share, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { addPerson, getPeople, getPersonRatings, getSettings, removePerson, renamePerson } from '@/lib/db/repo';
-import { formatCode, parseCode } from '@/lib/household/model';
-import { createHousehold, joinHousehold, leaveHousehold, renameMe, syncAvailable, syncHousehold } from '@/lib/household/syncIo';
+import { codeFromClipboard, formatCode, parseCode } from '@/lib/household/model';
+import { createHousehold, joinHousehold, leaveHousehold, renameMe, switchHousehold, syncAvailable, syncHousehold } from '@/lib/household/syncIo';
 import { inviteMessage } from '@/lib/invite';
 import { Button, Card, Input, SectionTitle } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
@@ -23,13 +23,19 @@ export default function Household() {
   const [editing, setEditing] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
   const hh = q.data?.hh ?? null;
+  // Inviting before there's a household: start one first, so the invite carries the join code.
+  const [startThenInvite, setStartThenInvite] = useState<string | null>(null);
 
-  const invite = async (to?: string) => {
+  const share = async (to: string | undefined, myName: string | undefined, code: string | undefined) => {
     try {
-      await Share.share({ message: inviteMessage(hh?.myName, to, hh?.code), title: 'Join me on Family Feature' });
+      await Share.share({ message: inviteMessage(myName, to, code), title: 'Join me on Family Feature' });
     } catch {
       // Share sheet closed or unavailable; nothing to do.
     }
+  };
+  const invite = (to?: string) => {
+    if (hh || !syncAvailable()) return share(to, hh?.myName, hh?.code);
+    setStartThenInvite(to ?? '');
   };
 
   const add = async () => {
@@ -52,7 +58,20 @@ export default function Household() {
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: S.pad, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
       {syncAvailable() ? (
         q.data ? (
-          hh ? <InHousehold hh={hh} onInvite={() => invite()} syncedCount={synced.length} /> : <NoHousehold key={params.code ?? ''} initialCode={params.code} />
+          hh ? (
+            <InHousehold hh={hh} onInvite={() => invite()} syncedCount={synced.length} invitedCode={params.code} />
+          ) : (
+            <NoHousehold
+              key={`${params.code ?? ''}|${startThenInvite ?? ''}`}
+              initialCode={params.code}
+              startForInvite={startThenInvite != null}
+              onStarted={(code, myName) => {
+                const to = startThenInvite;
+                setStartThenInvite(null);
+                if (to != null) void share(to || undefined, myName, code);
+              }}
+            />
+          )
         ) : null
       ) : (
         <Card>
@@ -64,7 +83,7 @@ export default function Household() {
       {!hh ? (
         <>
           <Button label="Invite someone to Family Feature" icon="paper-plane-outline" onPress={() => invite()} style={{ marginTop: 16 }} />
-          <Text style={[T.small, { marginTop: 8 }]}>Opens your share menu (text, email, WhatsApp…) with a download link.</Text>
+          <Text style={[T.small, { marginTop: 8 }]}>Starts your household if needed, then opens your share menu with a link that installs the app and joins them to it.</Text>
         </>
       ) : null}
 
@@ -158,12 +177,26 @@ export default function Household() {
   );
 }
 
-function NoHousehold({ initialCode }: { initialCode?: string }) {
+function NoHousehold({ initialCode, startForInvite, onStarted }: { initialCode?: string; startForInvite?: boolean; onStarted?: (code: string, myName: string) => void }) {
   const [myName, setMyName] = useState('');
-  const [mode, setMode] = useState<'start' | 'join' | null>(initialCode ? 'join' : null);
+  const [mode, setMode] = useState<'start' | 'join' | null>(initialCode ? 'join' : startForInvite ? 'start' : null);
   const [code, setCode] = useState(initialCode ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Opened after installing from an invite: the join page left the code on the clipboard.
+  useEffect(() => {
+    if (initialCode || startForInvite) return;
+    Clipboard.getStringAsync()
+      .then((text) => {
+        const c = codeFromClipboard(text);
+        if (c) {
+          setCode(formatCode(c));
+          setMode('join');
+        }
+      })
+      .catch(() => {});
+  }, [initialCode, startForInvite]);
 
   const go = async () => {
     setError(null);
@@ -171,7 +204,8 @@ function NoHousehold({ initialCode }: { initialCode?: string }) {
     setBusy(true);
     try {
       if (mode === 'start') {
-        await createHousehold(myName);
+        const newCode = await createHousehold(myName);
+        onStarted?.(newCode, myName.trim());
       } else {
         const c = parseCode(code);
         if (!c) throw new Error('That code doesn’t look right. It has 20 letters and numbers, like ABCD-EFGH-JKMN-PQRS-TUVW.');
@@ -187,9 +221,9 @@ function NoHousehold({ initialCode }: { initialCode?: string }) {
 
   return (
     <Card>
-      <Text style={T.h3}>Share across phones</Text>
+      <Text style={T.h3}>{mode === 'join' && code ? 'Join your family’s household' : startForInvite ? 'First, start your household' : 'Share across phones'}</Text>
       <Text style={[T.small, { marginTop: 6 }]}>
-        Everyone in a household sees each other’s ratings and seen marks, a family rating on each title, and one shared watchlist. Each phone keeps its own streaming services, notes and keys.
+        {startForInvite ? 'Enter your name and tap Start. Then the invite opens, with a link that joins them to your household. ' : ''}Everyone in a household sees each other’s ratings and seen marks, a family rating on each title, and one shared watchlist. Each phone keeps its own streaming services, notes and keys.
       </Text>
       {mode == null ? (
         <View style={{ gap: 8, marginTop: 14 }}>
@@ -212,7 +246,9 @@ function NoHousehold({ initialCode }: { initialCode?: string }) {
   );
 }
 
-function InHousehold({ hh, onInvite, syncedCount }: { hh: NonNullable<Awaited<ReturnType<typeof getSettings>>['household']>; onInvite: () => void; syncedCount: number }) {
+function InHousehold({ hh, onInvite, syncedCount, invitedCode }: { hh: NonNullable<Awaited<ReturnType<typeof getSettings>>['household']>; onInvite: () => void; syncedCount: number; invitedCode?: string }) {
+  const other = invitedCode ? parseCode(invitedCode) : null;
+  const switchTo = other && other !== hh.code ? other : null;
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState(hh.myName);
@@ -237,6 +273,28 @@ function InHousehold({ hh, onInvite, syncedCount }: { hh: NonNullable<Awaited<Re
         <Text style={[T.h3, { marginLeft: 8, flex: 1 }]}>Your household</Text>
         {busy ? <ActivityIndicator color={C.accent} /> : null}
       </View>
+      {switchTo ? (
+        <View style={{ marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: `${C.accent}18` }}>
+          <Text style={T.h3}>You were invited to a different household</Text>
+          <Text style={[T.small, { marginTop: 4 }]}>Switch to it? You’ll leave this one. Your own ratings, seen marks and watchlist stay on this phone.</Text>
+          <Button
+            label={busy ? 'Switching…' : 'Join the household I was invited to'}
+            disabled={busy}
+            style={{ marginTop: 10 }}
+            onPress={async () => {
+              setBusy(true);
+              try {
+                await switchHousehold(switchTo, hh.myName);
+                Alert.alert('You’re in', 'You’ve joined the household you were invited to.');
+              } catch (e) {
+                Alert.alert('Couldn’t switch', (e as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        </View>
+      ) : null}
       <Text style={[T.small, { marginTop: 6 }]}>
         {syncedCount ? `You and ${syncedCount} other${syncedCount === 1 ? '' : 's'} share ratings, seen movies and one watchlist.` : 'Nobody else has joined yet. Send them an invite.'}
       </Text>

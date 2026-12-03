@@ -1,3 +1,13 @@
+Version 0.1.17: invites that just work
+
+- Invite link is now a normal web link that opens in any messaging app. It installs the app (or opens it) and fills in the household code automatically.
+- The welcome screen always offers "Join your family's household", even when the keys came from the family.
+- Inviting before you have a household starts one first, so the invite always includes the join code.
+- If you open an invite while already in another household, the app offers to switch.
+- Household sync now runs every two minutes while the app is open, so new members show up on their own.
+- "Both of us" now means you and the family member on their own phone.
+- Fixes: a sync could undo "Leave household"; a quick double tap in Pick for me skipped two picks.
+
 Version 0.1.16: Not for me
 
 - Pick for me: new Not for me button. Tell it you're not interested (optionally why: too violent, too slow…) and it shows fewer like that.

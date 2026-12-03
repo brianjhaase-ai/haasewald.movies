@@ -6,8 +6,9 @@ export const RELEASES_URL = 'https://github.com/brianjhaase-ai/haasewald.movies/
 
 export function inviteMessage(fromName?: string, toName?: string, householdCode?: string): string {
   const hi = toName?.trim() ? `Hi ${toName.trim()}! ` : '';
-  const lines = [`${hi}Join me on Family Feature, our movie app.`, '', `1. Install it: ${DOWNLOAD_URL}`];
-  if (householdCode) lines.push(`2. Join our household: ${joinLink(householdCode)}`, `   (or enter code ${formatCode(householdCode)})`);
+  const lines = householdCode
+    ? [`${hi}Join me on Family Feature, our movie app. Tap to install and join:`, joinLink(householdCode), '', `(Household code: ${formatCode(householdCode)})`]
+    : [`${hi}Join me on Family Feature, our movie app. Install it here:`, DOWNLOAD_URL];
   if (fromName?.trim()) lines.push('', `– ${fromName.trim()}`);
   return lines.join('\n');
 }

@@ -51,11 +51,22 @@ export async function createHousehold(myName: string): Promise<string> {
   return code;
 }
 
+async function membersOf(code: string): Promise<Record<string, unknown>> {
+  const existing = await fb.get<Record<string, unknown> | null>(cfgOrThrow(), `${base(code)}/m`);
+  if (!existing || !Object.keys(existing).length) throw new Error('No household uses that code. Check it and try again.');
+  return existing;
+}
+
+/** Leave the current household for another one, checking the new one exists first. */
+export async function switchHousehold(code: string, myName: string): Promise<void> {
+  await membersOf(code);
+  await leaveHousehold();
+  await joinHousehold(code, myName);
+}
+
 /** Join an existing household. Fails if nobody has used the code. */
 export async function joinHousehold(code: string, myName: string): Promise<{ members: number }> {
-  const cfg = cfgOrThrow();
-  const existing = await fb.get<Record<string, unknown> | null>(cfg, `${base(code)}/m`);
-  if (!existing || !Object.keys(existing).length) throw new Error('No household uses that code. Check it and try again.');
+  const existing = await membersOf(code);
   await updateSettings({ household: { code, myName: myName.trim(), knownWatchlist: [], lastSync: null, lastError: null } });
   await syncHousehold();
   return { members: Object.keys(existing).length + 1 };
@@ -74,6 +85,7 @@ export async function leaveHousehold(): Promise<void> {
   }
   await updateSettings({ household: null });
   await removeRemotePeople();
+  lastApplied = '';
 }
 
 export async function renameMe(name: string): Promise<void> {
@@ -85,6 +97,7 @@ export async function renameMe(name: string): Promise<void> {
 
 let running: Promise<void> | null = null;
 let applying = false;
+let lastApplied = '';
 
 /** Upload this phone's ratings and seen marks, download everyone else's, merge the shared watchlist. */
 export function syncHousehold(): Promise<void> {
@@ -100,17 +113,24 @@ async function doSync(): Promise<void> {
   const hh = settings.household;
   const cfg = firebaseConfig();
   if (!hh || !cfg) return;
-  const save = (patch: Partial<HouseholdSettings>) => updateSettings({ household: { ...hh, ...patch } });
+  // Re-read before saving: the person may have left (or switched) household while this sync ran.
+  const save = async (patch: Partial<HouseholdSettings>) => {
+    const now = (await getSettings()).household;
+    if (now?.code === hh.code) await updateSettings({ household: { ...now, ...patch } });
+  };
   try {
     const uid = await writeMe(cfg, hh.code, hh.myName);
     const remote = (await fb.get<RemoteHousehold | null>(cfg, base(hh.code))) ?? {};
 
     applying = true;
     // Other members' ratings and seen marks.
-    const members = Object.entries(remote.m ?? {})
-      .filter(([id]) => id !== uid)
-      .map(([id, m]) => ({ uid: id, name: (m?.name || 'Family member').slice(0, 40), items: decodeSnapshot(m?.snap) }));
-    await applyRemoteMembers(members);
+    const others = Object.entries(remote.m ?? {}).filter(([id]) => id !== uid);
+    // Rewriting everyone's ratings is only needed when someone's data actually changed.
+    const stamp = `${hh.code}|${others.map(([id, m]) => `${id}:${m?.name}:${m?.t}`).sort().join(',')}`;
+    if (stamp !== lastApplied) {
+      await applyRemoteMembers(others.map(([id, m]) => ({ uid: id, name: (m?.name || 'Family member').slice(0, 40), items: decodeSnapshot(m?.snap) })));
+      lastApplied = stamp;
+    }
 
     // Shared watchlist.
     const users = await getAllUserTitles();
@@ -145,7 +165,7 @@ let started = false;
 
 /**
  * Keep the household in step without anyone pressing anything: sync when the app opens, when it
- * comes back to the front, and a few seconds after you rate, mark seen or change the watchlist.
+ * comes back to the front, every two minutes while it's open, and a few seconds after you rate, mark seen or change the watchlist.
  */
 export function startHouseholdAutoSync(): void {
   if (started || !syncAvailable()) return;
@@ -160,6 +180,10 @@ export function startHouseholdAutoSync(): void {
   AppState.addEventListener('change', (s) => {
     if (s === 'active' && Date.now() - lastRun > 60_000) run();
   });
+  // While the app stays open, pick up the others' changes (e.g. someone just joined).
+  setInterval(() => {
+    if (AppState.currentState === 'active' && Date.now() - lastRun > 110_000) run();
+  }, 120_000);
   onChange((topic) => {
     if (topic !== 'user' || applying) return;
     if (timer) clearTimeout(timer);

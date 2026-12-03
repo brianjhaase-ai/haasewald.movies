@@ -106,10 +106,17 @@ export default function Pick() {
     setAskWhy(false);
     setIndex((i) => i + 1);
   };
+  const acting = useRef(false);
   const remember = async (fn: () => Promise<unknown>) => {
-    if (!t) return;
-    await rememberFeatures(t.detail);
-    await fn();
+    // A quick double tap must not act on (and skip past) two picks: ignore taps while one is saving.
+    if (!t || acting.current) return new Promise<never>(() => {});
+    acting.current = true;
+    try {
+      await rememberFeatures(t.detail).catch(() => {});
+      await fn();
+    } finally {
+      acting.current = false;
+    }
   };
 
   const notTonight = () =>

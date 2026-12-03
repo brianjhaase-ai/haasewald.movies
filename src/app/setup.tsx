@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Text } from '@/ui/Text';
-import { getSubscriptions, updateSettings } from '@/lib/db/repo';
+import { getSettings, getSubscriptions, updateSettings } from '@/lib/db/repo';
 import { getSecret } from '@/lib/secrets';
-import { parseCode } from '@/lib/household/model';
+import { codeFromClipboard, formatCode, parseCode } from '@/lib/household/model';
 import { joinHousehold, syncAvailable } from '@/lib/household/syncIo';
 import { Button, Card, Input } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
@@ -15,7 +16,13 @@ import { C, S, T } from '@/ui/theme';
 export default function Setup() {
   const params = useLocalSearchParams<{ code?: string }>();
   const [step, setStep] = useState<1 | 2 | null>(null);
-  const state = useAsync(async () => ({ tmdb: !!(await getSecret('tmdb')), subs: (await getSubscriptions()).length }), [], ['keys', 'subscriptions']);
+  const state = useAsync(
+    async () => ({ tmdb: !!(await getSecret('tmdb')), subs: (await getSubscriptions()).length, inHousehold: !!(await getSettings()).household }),
+    [],
+    ['keys', 'subscriptions', 'settings'],
+  );
+  // Offer to join on either step: with the family's shared keys a new phone skips step 1 entirely.
+  const joinCard = syncAvailable() && state.data && !state.data.inHousehold ? <JoinFirst onJoined={() => setStep(2)} initialCode={params.code} /> : null;
   // Keys already there (e.g. shared by the family): go straight to choosing services.
   const shown = step ?? (state.data ? (state.data.tmdb ? 2 : 1) : null);
 
@@ -32,7 +39,7 @@ export default function Setup() {
       </Text>
       {shown == null ? null : shown === 1 ? (
         <>
-          {syncAvailable() ? <JoinFirst onJoined={() => setStep(2)} initialCode={params.code} /> : null}
+          {joinCard}
           <Text style={[T.h1, { marginTop: 16 }]}>Step 1 of 2 · Connect data sources</Text>
           <Text style={[T.body, { marginVertical: 10 }]}>
             Only the TMDB key is required (free). It provides all movie/TV data and streaming availability (from JustWatch). The Streaming Availability key (free) double-checks where titles are streaming and adds direct links. OMDb (free) adds IMDb ratings. Optional keys can be added later in Settings.
@@ -46,6 +53,7 @@ export default function Setup() {
         </>
       ) : (
         <>
+          {joinCard}
           <Text style={[T.h1, { marginTop: 16 }]}>Step 2 of 2 · Your streaming services</Text>
           <Text style={[T.body, { marginVertical: 10 }]}>Your usual services are already selected. Check the list, tap any to remove, and add others below. You can change this any time.</Text>
           <ServicesEditor compact preselect />
@@ -64,6 +72,20 @@ function JoinFirst({ onJoined, initialCode }: { onJoined: () => void; initialCod
   const [code, setCode] = useState(initialCode ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Installed from an invite: the join page put the code on the clipboard.
+  useEffect(() => {
+    if (initialCode) return;
+    Clipboard.getStringAsync()
+      .then((text) => {
+        const c = codeFromClipboard(text);
+        if (c) {
+          setCode(formatCode(c));
+          setOpen(true);
+        }
+      })
+      .catch(() => {});
+  }, [initialCode]);
 
   const join = async () => {
     setError(null);
@@ -84,11 +106,11 @@ function JoinFirst({ onJoined, initialCode }: { onJoined: () => void; initialCod
 
   return (
     <Card style={{ marginTop: 16 }}>
-      <Text style={T.h3}>Invited by family?</Text>
-      <Text style={[T.small, { marginTop: 4 }]}>Join their household and you can skip the keys.</Text>
+      <Text style={T.h3}>{code ? 'Join your family’s household' : 'Invited by family?'}</Text>
+      <Text style={[T.small, { marginTop: 4 }]}>{code ? 'Your invite code is filled in. Add your name and tap Join.' : 'Join their household to share ratings, seen movies and the watchlist.'}</Text>
       {open ? (
         <View style={{ gap: 8, marginTop: 10 }}>
-          <Input value={name} onChangeText={setName} placeholder="Your name" autoCapitalize="words" />
+          <Input value={name} onChangeText={setName} placeholder="Your name" autoCapitalize="words" autoFocus={!!code} />
           <Input value={code} onChangeText={setCode} placeholder="Household code" autoCapitalize="characters" autoCorrect={false} />
           {error ? <Text style={[T.small, { color: C.danger }]}>{error}</Text> : null}
           <Button label={busy ? 'Joining…' : 'Join'} onPress={join} disabled={busy} />

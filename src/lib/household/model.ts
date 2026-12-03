@@ -45,8 +45,21 @@ export function parseCode(input: string): string | null {
   return raw;
 }
 
+/** Web page that opens the app on the join screen, or installs it and hands the code over. */
+export const JOIN_PAGE = 'https://brianjhaase-ai.github.io/haasewald.movies/join/';
+
 export function joinLink(code: string): string {
-  return `haasewald://join?code=${formatCode(code)}`;
+  return `${JOIN_PAGE}?code=${formatCode(code)}`;
+}
+
+/**
+ * A household code in text the join page put on the clipboard (or a copied invite).
+ * Only accepts text that clearly is an invite, never an arbitrary 20-character string.
+ */
+export function codeFromClipboard(text: string | null | undefined): string | null {
+  if (!text || text.length > 2000) return null;
+  if (!/code=|[A-Za-z0-9]{4}(?:-[A-Za-z0-9]{4}){4}/.test(text)) return null;
+  return parseCode(text);
 }
 
 // ---------------- Ratings and seen marks ----------------

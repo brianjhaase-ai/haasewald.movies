@@ -1,4 +1,4 @@
-import { CODE_ALPHABET, decodeSnapshot, encodeSnapshot, familyRating, formatCode, newHouseholdCode, parseCode, parseRemoteWatchlist, planWatchlistMerge, type SharedWatchItem } from '../household/model';
+import { CODE_ALPHABET, codeFromClipboard, decodeSnapshot, encodeSnapshot, familyRating, formatCode, joinLink, newHouseholdCode, parseCode, parseRemoteWatchlist, planWatchlistMerge, type SharedWatchItem } from '../household/model';
 import type { UserTitle } from '../types';
 
 const bytes = (seed: number) => (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + seed * 11) % 256);
@@ -17,6 +17,12 @@ describe('household codes', () => {
     expect(parseCode(f.toLowerCase())).toBe(c);
     expect(parseCode(c)).toBe(c);
     expect(parseCode(`haasewald://join?code=${f}`)).toBe(c);
+    expect(parseCode(joinLink(c))).toBe(c);
+    expect(joinLink(c)).toMatch(/^https:\/\//);
+    expect(codeFromClipboard(`Family Feature household ${joinLink(c)}`)).toBe(c);
+    expect(codeFromClipboard(f)).toBe(c);
+    expect(codeFromClipboard(c)).toBeNull(); // a bare 20-character string could be anything
+    expect(codeFromClipboard('hello')).toBeNull();
     expect(parseCode(`Then join our household... enter the code ${f}\n– Brian`)).toBe(c);
     expect(parseCode('ABCD')).toBeNull();
     expect(parseCode('OOOO-IIII-1111-0000-LLLL')).toBeNull();

@@ -60,13 +60,19 @@ export interface Ctx {
   personRatings: Map<string, PersonRating[]>;
 }
 
-/** Whose taste to use: 'me', a household member's id, or 'both' (you + first member). */
+/** Whose taste to use: 'me', a household member's id, or 'both' (you + partnerOf). */
 export type ForWhom = 'me' | 'both' | number;
+
+/** Who "Both of us" means: someone on their own phone (household) first, else the first person added. */
+export function partnerOf(ctx: Pick<Ctx, 'people'>) {
+  return ctx.people.find((p) => p.remoteUid) ?? ctx.people[0];
+}
 
 export function profileFor(ctx: Ctx, who: ForWhom = 'me'): Profile {
   if (who === 'me') return ctx.profile;
   if (who === 'both') {
-    const other = ctx.people[0] && ctx.personProfiles.get(ctx.people[0].id);
+    const partner = partnerOf(ctx);
+    const other = partner && ctx.personProfiles.get(partner.id);
     return other ? combineProfiles(ctx.profile, other) : ctx.profile;
   }
   return ctx.personProfiles.get(who) ?? ctx.profile;
@@ -606,7 +612,7 @@ export interface HomeRow {
 export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatched', who: ForWhom = 'me'): Promise<{ rows: HomeRow[]; notes: string[] }> {
   const ctx = await loadCtx();
   const profile = profileFor(ctx, who);
-  const partnerId = who === 'both' ? ctx.people[0]?.id : typeof who === 'number' ? who : undefined;
+  const partnerId = who === 'both' ? partnerOf(ctx)?.id : typeof who === 'number' ? who : undefined;
   const mt: MediaType = ctx.settings.defaultMediaType === 'tv' ? 'tv' : 'movie';
   const other: MediaType = mt === 'movie' ? 'tv' : 'movie';
   const base: SearchCriteria = { mediaType: mt, watched: seen, sort: 'personal' };
