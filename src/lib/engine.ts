@@ -1,0 +1,815 @@
+import { allowedClasses, expandProviderIds, isWatchable, summarizeAvailability, verifyAgainst } from './availability';
+import { ApiError } from './cache';
+import {
+  getAllTitleFeatures,
+  getAllUserTitles,
+  getOverrides,
+  getEpisodeCounts,
+  getPeople,
+  getPersonRatings,
+  type Person,
+  type PersonRating,
+  getSettings,
+  getSubscriptions,
+  saveTitleFeatures,
+  upsertUserTitle,
+  type AppSettings,
+} from './db/repo';
+import { onChange } from './events';
+import { displayServiceName } from './providers';
+import { familyRating } from './household/model';
+import { isSeen } from './seen';
+import { extractFeatures, type FeatureVec } from './recommend/features';
+import { buildProfile, combineMany, type Profile } from './recommend/profile';
+import { explain, scoreCandidate, type Candidate, type ScoreBreakdown, type ScoreWeights } from './recommend/score';
+import { monetizationFor, toDiscoverParams, type SearchCriteria } from './search/criteria';
+import type { Intent } from './search/intent';
+import { omdb, streamingAvailability, tmdb } from './services';
+import type {
+  AvailabilityClass,
+  AvailabilitySummary,
+  ExternalRatings,
+  MediaType,
+  Subscription,
+  TitleDetail,
+  TitleSummary,
+  UserTitle,
+} from './types';
+
+export interface ScoredTitle {
+  key: string;
+  summary: TitleSummary;
+  detail: TitleDetail;
+  availability: AvailabilitySummary;
+  ratings: ExternalRatings | null;
+  user: UserTitle | null;
+  features: FeatureVec;
+  breakdown: ScoreBreakdown;
+  explanation: string[];
+}
+
+export interface Ctx {
+  settings: AppSettings;
+  subs: Subscription[];
+  users: Map<string, UserTitle>;
+  profile: Profile;
+  hasOmdb: boolean;
+  /** Other household members, their profiles, and their ratings by title key. */
+  people: Person[];
+  personProfiles: Map<number, Profile>;
+  personRatings: Map<string, PersonRating[]>;
+}
+
+/**
+ * Whose taste to use: 'me', a household member's id, 'both' (you + partnerOf), or any group
+ * ("who's watching": you and/or several people).
+ */
+export type ForWhom = 'me' | 'both' | number | { me: boolean; ids: number[] };
+
+/** The people a ForWhom covers. */
+export function whoIs(ctx: Pick<Ctx, 'people'>, who: ForWhom): { me: boolean; ids: number[] } {
+  if (who === 'me') return { me: true, ids: [] };
+  if (who === 'both') {
+    const p = partnerOf(ctx);
+    return { me: true, ids: p ? [p.id] : [] };
+  }
+  if (typeof who === 'number') return { me: false, ids: [who] };
+  const ids = who.ids.filter((id) => ctx.people.some((p) => p.id === id));
+  return { me: who.me || !ids.length, ids };
+}
+
+/** A short name for a group, e.g. "You and Jen", "Jen and Sam". */
+export function whoLabel(ctx: Pick<Ctx, 'people'>, who: ForWhom): string {
+  const w = whoIs(ctx, who);
+  const names = [...(w.me ? ['You'] : []), ...w.ids.map((id) => ctx.people.find((p) => p.id === id)?.name ?? 'Someone')];
+  return names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** True if any of the other people in the group has seen (or rated) this title. */
+export function othersSaw(ctx: Ctx, who: ForWhom, key: string): boolean {
+  const ids = whoIs(ctx, who).ids;
+  if (!ids.length) return false;
+  return !!ctx.personRatings.get(key)?.some((r) => ids.includes(r.personId));
+}
+
+/**
+ * Keep a list from being all one genre: no more than `cap` titles in a row of picks share a
+ * main genre; the rest move further down (nothing is dropped).
+ */
+export function diversify(items: ScoredTitle[], cap = 4): ScoredTitle[] {
+  const counts = new Map<number, number>();
+  const first: ScoredTitle[] = [];
+  const later: ScoredTitle[] = [];
+  for (const t of items) {
+    const g = t.detail.genreIds?.[0] ?? -1;
+    const n = counts.get(g) ?? 0;
+    if (n < cap) {
+      counts.set(g, n + 1);
+      first.push(t);
+    } else later.push(t);
+  }
+  return [...first, ...later];
+}
+
+/** Who "Both of us" means: someone on their own phone (household) first, else the first person added. */
+export function partnerOf(ctx: Pick<Ctx, 'people'>) {
+  return ctx.people.find((p) => p.remoteUid) ?? ctx.people[0];
+}
+
+export function profileFor(ctx: Ctx, who: ForWhom = 'me'): Profile {
+  if (who === 'me') return ctx.profile;
+  const w = whoIs(ctx, who);
+  const profiles = [...(w.me ? [ctx.profile] : []), ...w.ids.map((id) => ctx.personProfiles.get(id)).filter((p): p is Profile => !!p)];
+  return profiles.length ? combineMany(profiles) : ctx.profile;
+}
+
+export const keyOf = (t: { mediaType: MediaType; id: number }) => `${t.mediaType}:${t.id}`;
+
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T, i: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+// ---------------- Context / profile ----------------
+
+let ctxCache: Ctx | null = null;
+let ctxGen = 0; // bumps on every data change, so a load that started before a change isn't cached
+onChange((topic) => {
+  if (topic === 'household' || topic === 'searches') return; // nothing recommendations depend on
+  ctxCache = null;
+  ctxGen++;
+});
+
+export async function loadCtx(): Promise<Ctx> {
+  if (ctxCache) return ctxCache;
+  const gen = ctxGen;
+  const [settings, subs, userList, feats, overrides, hasOmdb, people, ratings] = await Promise.all([
+    getSettings(),
+    getSubscriptions(),
+    getAllUserTitles(),
+    getAllTitleFeatures(),
+    getOverrides(),
+    omdb.hasKey(),
+    getPeople(),
+    getPersonRatings(),
+  ]);
+  const users = new Map(userList.map((u) => [keyOf(u), u]));
+  const entries = userList.map((u) => {
+    const f = feats.get(keyOf(u));
+    return { user: u, features: f?.features ?? null, runtime: f?.runtime ?? null };
+  });
+  const profile = buildProfile(entries, overrides);
+  const personRatings = new Map<string, PersonRating[]>();
+  const byPerson = new Map<number, PersonRating[]>();
+  for (const r of ratings) {
+    const k = keyOf(r);
+    const list = personRatings.get(k);
+    if (list) list.push(r);
+    else personRatings.set(k, [r]);
+    const pl = byPerson.get(r.personId);
+    if (pl) pl.push(r);
+    else byPerson.set(r.personId, [r]);
+  }
+  const personProfiles = new Map<number, Profile>();
+  for (const p of people) {
+    const mine = byPerson.get(p.id) ?? [];
+    personProfiles.set(
+      p.id,
+      buildProfile(
+        mine.map((r) => {
+          const f = feats.get(keyOf(r));
+          return { user: { mediaType: r.mediaType, id: r.id, title: r.title, rating: r.rating, thumb: r.thumb }, features: f?.features ?? null, runtime: f?.runtime ?? null };
+        }),
+      ),
+    );
+  }
+  const ctx: Ctx = { settings, subs, users, profile, hasOmdb, people, personProfiles, personRatings };
+  if (gen === ctxGen) ctxCache = ctx;
+  return ctx;
+}
+
+/** Make sure every title you've given feedback on has stored features (e.g. after a restore). */
+export async function backfillFeatures(max = 40): Promise<number> {
+  const [users, feats, settings, others] = await Promise.all([getAllUserTitles(), getAllTitleFeatures(), getSettings(), getPersonRatings()]);
+  const all = [...users, ...others.map((r) => ({ mediaType: r.mediaType, id: r.id }))];
+  const missing = [...new Map(all.filter((u) => !feats.has(keyOf(u))).map((u) => [keyOf(u), u])).values()].slice(0, max);
+  await mapLimit(missing, 4, async (u) => {
+    try {
+      const { detail } = await tmdb.detail(u.mediaType, u.id, settings.availability.region);
+      await saveTitleFeatures(u.mediaType, u.id, detail.title, extractFeatures(detail), detail.runtime, detail.year);
+    } catch {
+      // skip; will retry next time
+    }
+  });
+  if (missing.length) ctxCache = null;
+  return missing.length;
+}
+
+export async function rememberFeatures(detail: TitleDetail): Promise<void> {
+  await saveTitleFeatures(detail.mediaType, detail.id, detail.title, extractFeatures(detail), detail.runtime, detail.year);
+  ctxCache = null;
+  ctxGen++;
+}
+
+/** Adjust a profile with the request's traits ("dark", "not romanticized") without saving it. */
+export function profileWithIntent(p: Profile, intent?: Pick<Intent, 'traits' | 'avoidTraits'>): Profile {
+  if (!intent || (!intent.traits.length && !intent.avoidTraits.length)) return p;
+  const features = { ...p.features };
+  const adj = (k: string, d: number) => {
+    const f = features[k] ?? { feature: k, learned: 0, effective: 0, support: 0, positive: [], negative: [] };
+    features[k] = { ...f, effective: f.effective + d };
+  };
+  for (const t of intent.traits) adj(`aspect:${t}`, 0.8);
+  for (const t of intent.avoidTraits) adj(`aspect:${t}`, -1.2);
+  return { ...p, features };
+}
+
+// ---------------- Single title ----------------
+
+export interface TitleBundle {
+  detail: TitleDetail;
+  availability: AvailabilitySummary;
+  secondary?: AvailabilitySummary | null;
+  secondaryError?: string | null;
+  ratings: ExternalRatings | null;
+  ratingsError?: string | null;
+  scored: ScoredTitle;
+  /** Other household members' opinions of this title. */
+  household: { name: string; rating: number | null; thumb: -1 | 0 | 1; watched: boolean }[];
+  /** Average of everyone's ratings (yours included) once two or more people have rated. */
+  family: { avg: number; count: number } | null;
+}
+
+export async function getTitle(mediaType: MediaType, id: number, opts?: { force?: boolean; verify?: boolean }): Promise<TitleBundle> {
+  const ctx = await loadCtx();
+  const region = ctx.settings.availability.region;
+  const { detail, availability: raw } = await tmdb.detail(mediaType, id, region, { force: opts?.force });
+  let availability = summarizeAvailability(raw, ctx.subs, ctx.settings.availability);
+  let ratings: ExternalRatings | null = null;
+  let ratingsError: string | null = null;
+  if (detail.imdbId) {
+    try {
+      ratings = await omdb.ratings(detail.imdbId);
+    } catch (e) {
+      ratingsError = (e as Error).message;
+    }
+  }
+  let secondary: AvailabilitySummary | null = null;
+  let secondaryError: string | null = null;
+  if (opts?.verify !== false && (await streamingAvailability.hasKey())) {
+    try {
+      const sraw = await streamingAvailability.lookup(mediaType, id, region);
+      if (sraw) {
+        secondary = summarizeAvailability(sraw, ctx.subs, ctx.settings.availability);
+        availability = { ...availability, ...verifyAgainst(availability, secondary) };
+      }
+    } catch (e) {
+      secondaryError = (e as Error).message;
+    }
+  }
+  if (!availability.verification) availability.verification = 'unverified';
+  const scored = scoreOne(detail, availability, ratings, ctx);
+  const household = (ctx.personRatings.get(keyOf(detail)) ?? []).map((r) => ({
+    name: ctx.people.find((p) => p.id === r.personId)?.name ?? 'Someone',
+    rating: r.rating,
+    thumb: r.thumb,
+    watched: !!r.watched,
+  }));
+  const mine = ctx.users.get(keyOf(detail))?.rating ?? null;
+  const family = familyRating([mine, ...household.map((h) => h.rating)]);
+  return { detail, availability, secondary, secondaryError, ratings, ratingsError, scored, household, family };
+}
+
+export function scoreOne(
+  detail: TitleDetail,
+  availability: AvailabilitySummary,
+  ratings: ExternalRatings | null,
+  ctx: Ctx,
+  profile: Profile = ctx.profile,
+  weights: ScoreWeights = ctx.settings.weights,
+): ScoredTitle {
+  const features = extractFeatures(detail);
+  const cand: Candidate = {
+    key: keyOf(detail),
+    title: detail.title,
+    features,
+    year: detail.year,
+    runtime: detail.runtime,
+    mediaType: detail.mediaType,
+    imdbRating: ratings?.imdbRating ?? null,
+    imdbVotes: ratings?.imdbVotes ?? null,
+    tmdbRating: detail.tmdbRating,
+    tmdbVotes: detail.tmdbVotes,
+    popularity: detail.popularity,
+    availability: availability.best,
+    includedProviders: availability.includedProviders,
+  };
+  const breakdown = scoreCandidate(cand, profile, weights);
+  return {
+    key: cand.key,
+    summary: detail,
+    detail,
+    availability,
+    ratings,
+    user: ctx.users.get(cand.key) ?? null,
+    features,
+    breakdown,
+    explanation: explain(cand, breakdown, profile),
+  };
+}
+
+// ---------------- Lists ----------------
+
+export interface EnrichOptions {
+  needImdb?: boolean; // fetch OMDb for uncached titles (costs quota)
+  profile?: Profile;
+  weights?: ScoreWeights;
+}
+
+export async function enrich(items: TitleSummary[], ctx: Ctx, opts: EnrichOptions = {}): Promise<ScoredTitle[]> {
+  const region = ctx.settings.availability.region;
+  const seen = new Set<string>();
+  const unique = items.filter((i) => (seen.has(keyOf(i)) ? false : (seen.add(keyOf(i)), true)));
+  let omdbBudget = opts.needImdb ? 40 : 0;
+  const res = await mapLimit(unique, 6, async (s) => {
+    try {
+      const { detail, availability: raw } = await tmdb.detail(s.mediaType, s.id, region);
+      const availability = summarizeAvailability(raw, ctx.subs, ctx.settings.availability);
+      let ratings: ExternalRatings | null = null;
+      if (detail.imdbId && ctx.hasOmdb) {
+        const cacheOnly = omdbBudget <= 0;
+        omdbBudget--;
+        ratings = await omdb.ratings(detail.imdbId, { cacheOnly }).catch(() => null);
+      }
+      return scoreOne(detail, availability, ratings, ctx, opts.profile, opts.weights);
+    } catch (e) {
+      if (e instanceof ApiError && e.kind === 'auth') throw e;
+      return null;
+    }
+  });
+  return res.filter((x): x is ScoredTitle => !!x);
+}
+
+export function effectiveClasses(c: SearchCriteria, settings: AppSettings): Set<AvailabilityClass> {
+  if (c.availability?.length) return new Set(c.availability);
+  return allowedClasses(settings.availability);
+}
+
+/** Local filter for candidates that didn't come from /discover (recommendations, watchlist...). */
+export function matchesCriteria(t: ScoredTitle, c: SearchCriteria, ctx: Ctx, allowed: Set<AvailabilityClass>): boolean {
+  const d = t.detail;
+  const u = t.user;
+  if (c.mediaType !== 'both' && d.mediaType !== c.mediaType) return false;
+  const gids = new Set(d.genreIds);
+  if (c.genreIds?.length) {
+    if (c.genreMode === 'any' ? !c.genreIds.some((g) => gids.has(g)) : !c.genreIds.every((g) => gids.has(g))) return false;
+  }
+  if (c.excludeGenreIds?.some((g) => gids.has(g))) return false;
+  if (c.yearFrom && (!d.year || d.year < c.yearFrom)) return false;
+  if (c.yearTo && (!d.year || d.year > c.yearTo)) return false;
+  if (c.runtimeMax && d.runtime && d.runtime > c.runtimeMax) return false;
+  if (c.runtimeMin && d.runtime && d.runtime < c.runtimeMin) return false;
+  if (c.minTmdb && (d.tmdbRating ?? 0) < c.minTmdb) return false;
+  if (c.minImdb) {
+    const r = t.ratings?.imdbRating;
+    if (r == null || r < c.minImdb) return false;
+  }
+  if (c.language && d.originalLanguage !== c.language) return false;
+  if (c.country && !d.originCountries.includes(c.country)) return false;
+  if (c.certification && d.certification !== c.certification) return false;
+  if (c.personIds?.length) {
+    const ids = new Set([...d.cast, ...d.directors, ...d.writers, ...d.creators].map((p) => p.id));
+    if (!c.personIds.some((p) => ids.has(p))) return false;
+  }
+  if (c.onlyWatchlist && !u?.watchlist) return false;
+  if (c.onlyFavorites && !u?.favorite) return false;
+  const seen = isSeen(u);
+  if (c.watched === 'unwatched' && seen) return false;
+  if (c.watched === 'watched' && !seen) return false;
+  if (u?.notInterested && c.watched !== 'watched' && !c.onlyWatchlist) return false;
+  if (c.minScore && t.breakdown.score < c.minScore) return false;
+  if (!c.anyAvailability && !isWatchable(t.availability, allowed)) return false;
+  if (c.providerIds?.length && !c.anyAvailability) {
+    // Match by service: an "AMC+ Amazon Channel" listing counts for your chosen "AMC+".
+    const chosenNames = new Set(ctx.subs.filter((s) => c.providerIds!.includes(s.providerId)).map((s) => displayServiceName(s.name)));
+    const ok = t.availability.offers.some(
+      (o) => allowed.has(o.cls) && (c.providerIds!.includes(o.providerId) || (o.displayName != null && chosenNames.has(o.displayName))),
+    );
+    if (!ok) return false;
+  }
+  return true;
+}
+
+export function sortResults(list: ScoredTitle[], sort: SearchCriteria['sort'] = 'personal'): ScoredTitle[] {
+  const val = (t: ScoredTitle): number => {
+    switch (sort) {
+      case 'popularity':
+        return t.detail.popularity ?? 0;
+      case 'tmdb_rating':
+        return t.detail.tmdbRating ?? 0;
+      case 'imdb_rating':
+        return t.ratings?.imdbRating ?? -1;
+      case 'release_date':
+        return t.detail.releaseDate ? Date.parse(t.detail.releaseDate) : 0;
+      default:
+        return t.breakdown.score;
+    }
+  };
+  return [...list].sort((a, b) => val(b) - val(a));
+}
+
+export interface SearchResult {
+  results: ScoredTitle[];
+  notes: string[];
+  exhausted: boolean;
+}
+
+/**
+ * Run a search. For discover-style searches the streaming filter is pushed to TMDB first
+ * (with_watch_providers), then every result is re-verified per title with full provider data.
+ */
+export async function runSearch(c: SearchCriteria, opts: { pages?: number; startPage?: number; profile?: Profile; weights?: ScoreWeights } = {}): Promise<SearchResult> {
+  const ctx = await loadCtx();
+  const allowed = effectiveClasses(c, ctx.settings);
+  const notes: string[] = [];
+  if (c.minImdb && !ctx.hasOmdb) {
+    notes.push('IMDb filter ignored: add a free OMDb key in Settings → API Keys to use IMDb ratings.');
+    c = { ...c, minImdb: undefined };
+  }
+  if (!c.anyAvailability && ctx.subs.length === 0 && allowed.size === 1 && allowed.has('included')) {
+    notes.push('You haven’t selected any streaming services yet, so nothing can be "included". Add them in Settings → Streaming Services.');
+  }
+  const pages = opts.pages ?? 2;
+  let summaries: TitleSummary[] = [];
+  let exhausted = true;
+
+  if (c.onlyWatchlist || c.onlyFavorites || c.watched === 'watched') {
+    // Your own lists: search them directly (and by title text, if you typed one).
+    const text = c.query?.trim().toLowerCase();
+    summaries = [...ctx.users.values()]
+      .filter(
+        (u) =>
+          (c.onlyWatchlist ? u.watchlist : true) &&
+          (c.onlyFavorites ? u.favorite : true) &&
+          (c.watched === 'watched' ? isSeen(u) : true) &&
+          (!text || u.title.toLowerCase().includes(text)),
+      )
+      .map((u) => ({ mediaType: u.mediaType, id: u.id, title: u.title, posterPath: u.posterPath, year: u.year, genreIds: [] }));
+  } else if (c.query?.trim()) {
+    for (let p = 1; p <= pages; p++) {
+      const r = await tmdb.search(c.query.trim(), c.mediaType, p);
+      summaries.push(...r.results);
+      if (p >= r.totalPages) break;
+      exhausted = false;
+    }
+  } else if (c.similarTo?.length) {
+    for (const s of c.similarTo) {
+      summaries.push(...(await tmdb.recommendations(s.mediaType, s.id).catch(() => [])));
+      if (pages >= 2) {
+        const [more, sim] = await Promise.all([
+          tmdb.recommendations(s.mediaType, s.id, 2).catch(() => []),
+          tmdb.similar(s.mediaType, s.id).catch(() => []),
+        ]);
+        summaries.push(...more, ...sim);
+      }
+    }
+    const exclude = new Set(c.similarTo.map((s) => `${s.mediaType}:${s.id}`));
+    summaries = summaries.filter((s) => !exclude.has(keyOf(s)));
+  } else {
+    const types: MediaType[] = c.mediaType === 'both' ? ['movie', 'tv'] : [c.mediaType];
+    const onlyIncluded = allowed.size === 1 && allowed.has('included');
+    const chosen = c.providerIds?.length ? c.providerIds : onlyIncluded ? ctx.subs.map((s) => s.providerId) : [];
+    const monetization = monetizationFor([...allowed]);
+    for (const mt of types) {
+      const allProviders = chosen.length ? await tmdb.providers(mt, ctx.settings.availability.region).catch(() => []) : [];
+      const providerIds = expandProviderIds(chosen, ctx.subs, allProviders, ctx.settings.availability);
+      const first = Math.max(1, opts.startPage ?? 1);
+      const last = first + pages - 1;
+      for (let p = first; p <= last; p++) {
+        const params = toDiscoverParams(c, mt, { region: ctx.settings.availability.region, providerIds, monetization, page: p });
+        const r = await tmdb.discover(mt, params);
+        summaries.push(...r.results);
+        if (p >= r.totalPages) break;
+        if (p === last) exhausted = false;
+      }
+    }
+  }
+
+  const textSearch = !!c.query?.trim() && !c.onlyWatchlist;
+  const needImdb = !!c.minImdb || c.sort === 'imdb_rating';
+  let enriched = await enrich(summaries, ctx, { needImdb, profile: opts.profile, weights: opts.weights });
+  if (textSearch) {
+    // Title search shows everything that matches the text (with availability badges),
+    // filtered only by the seen/not-seen choice.
+    enriched = enriched.filter((t) => matchesCriteria(t, { ...c, anyAvailability: true }, ctx, allowed));
+  } else {
+    enriched = enriched.filter((t) => matchesCriteria(t, c, ctx, allowed));
+  }
+  const sorted = textSearch && (!c.sort || c.sort === 'personal') ? enriched : sortResults(enriched, c.sort);
+  return { results: c.limit ? sorted.slice(0, c.limit) : sorted, notes, exhausted };
+}
+
+// ---------------- Name resolution (for Intent from AI or the rule parser) ----------------
+
+const TV_GENRE_MAP: Record<string, string | null> = {
+  Action: 'Action & Adventure',
+  Adventure: 'Action & Adventure',
+  'Science Fiction': 'Sci-Fi & Fantasy',
+  Fantasy: 'Sci-Fi & Fantasy',
+  War: 'War & Politics',
+  History: 'War & Politics',
+  Thriller: null,
+  Horror: null,
+  Music: null,
+  Romance: null,
+};
+
+export async function resolveGenres(names: string[], mediaType: MediaType, notes: string[]): Promise<number[]> {
+  if (!names.length) return [];
+  const list = await tmdb.genres(mediaType);
+  const ids: number[] = [];
+  for (const n of names) {
+    const mapped = mediaType === 'tv' && n in TV_GENRE_MAP ? TV_GENRE_MAP[n] : n;
+    if (mapped === null) {
+      notes.push(`TMDB has no "${n}" genre for TV; used other criteria instead.`);
+      continue;
+    }
+    const g = list.find((x) => x.name.toLowerCase() === mapped!.toLowerCase());
+    if (g) ids.push(g.id);
+    else notes.push(`Unknown genre "${n}" ignored.`);
+  }
+  return Array.from(new Set(ids));
+}
+
+export async function intentToCriteria(intent: Intent, mediaType: MediaType): Promise<{ criteria: SearchCriteria; notes: string[] }> {
+  const ctx = await loadCtx();
+  const notes: string[] = [...intent.notes];
+  const genreIds = await resolveGenres(intent.genres, mediaType, notes);
+  const excludeGenreIds = await resolveGenres(intent.excludeGenres, mediaType, []);
+  const keywordIds: number[] = [];
+  const keywordNames: string[] = [];
+  for (const k of intent.keywords.slice(0, 4)) {
+    const res = await tmdb.searchKeyword(k).catch(() => []);
+    const exact = res.find((r) => r.name.toLowerCase() === k.toLowerCase()) ?? res[0];
+    if (exact) {
+      keywordIds.push(exact.id);
+      keywordNames.push(exact.name);
+    }
+  }
+  const personIds: number[] = [];
+  const personNames: string[] = [];
+  for (const n of intent.people.slice(0, 3)) {
+    const res = await tmdb.searchPerson(n).catch(() => []);
+    if (res[0]) {
+      personIds.push(res[0].id);
+      personNames.push(res[0].name);
+    } else notes.push(`Couldn’t find a person named "${n}".`);
+  }
+  const similarTo: NonNullable<SearchCriteria['similarTo']> = [];
+  for (const t of intent.similarTo.slice(0, 3)) {
+    const res = await tmdb.search(t, 'both').catch(() => null);
+    const hit = res?.results[0];
+    if (hit) similarTo.push({ mediaType: hit.mediaType, id: hit.id, title: hit.title });
+    else notes.push(`Couldn’t find "${t}" on TMDB.`);
+  }
+  if (intent.similarToTopRated) {
+    const top = [...ctx.users.values()]
+      .filter((u) => (u.rating ?? 0) >= 7 || u.favorite)
+      .sort((a, b) => (b.rating ?? 9) - (a.rating ?? 9))
+      .slice(0, intent.similarToTopRated);
+    if (!top.length) notes.push('You haven’t rated anything 7+ yet, so "similar to my top rated" can’t be used.');
+    for (const u of top) similarTo.push({ mediaType: u.mediaType, id: u.id, title: u.title });
+  }
+  let minImdb = intent.minImdb ?? undefined;
+  let minTmdb: number | undefined;
+  if (intent.minRating != null) {
+    if (ctx.hasOmdb) minImdb = minImdb ?? intent.minRating;
+    else {
+      minTmdb = intent.minRating;
+      notes.push(`Using TMDB rating ≥ ${intent.minRating} (no OMDb key for IMDb ratings).`);
+    }
+  }
+  const criteria: SearchCriteria = {
+    mediaType,
+    genreIds,
+    genreMode: 'all',
+    excludeGenreIds,
+    keywordIds,
+    keywordNames,
+    yearFrom: intent.yearFrom ?? undefined,
+    yearTo: intent.yearTo ?? undefined,
+    runtimeMax: intent.runtimeMax ?? undefined,
+    runtimeMin: intent.runtimeMin ?? undefined,
+    minImdb,
+    minTmdb,
+    personIds,
+    personNames,
+    language: intent.language ?? undefined,
+    similarTo: similarTo.length ? similarTo : undefined,
+    watched: intent.includeWatched ? 'any' : 'unwatched',
+    sort: 'personal',
+  };
+  return { criteria, notes };
+}
+
+/**
+ * Gather real candidates for an intent: discover search plus (if similar-to) recommendations.
+ * Relaxes filters step by step if nothing matches, and says so.
+ */
+export async function candidatesForIntent(intent: Intent): Promise<{ results: ScoredTitle[]; notes: string[]; criteria: SearchCriteria }> {
+  const ctx = await loadCtx();
+  const types: MediaType[] = intent.mediaType === 'both' ? ['movie', 'tv'] : [intent.mediaType];
+  // "Something my wife and I would both enjoy": use both tastes when a household member exists.
+  const base = intent.broadAppeal && ctx.people.length ? profileFor(ctx, 'both') : ctx.profile;
+  const profile = profileWithIntent(base, intent);
+  const weights: ScoreWeights = intent.broadAppeal
+    ? { ...ctx.settings.weights, quality: ctx.settings.weights.quality + 0.15, popularity: ctx.settings.weights.popularity + 0.1 }
+    : ctx.settings.weights;
+  const all: ScoredTitle[] = [];
+  const notes: string[] = [];
+  let firstCriteria: SearchCriteria | null = null;
+  for (const mt of types) {
+    const { criteria, notes: n } = await intentToCriteria(intent, mt);
+    notes.push(...n);
+    firstCriteria ??= criteria;
+    let r = await runSearch(criteria, { pages: 3, profile, weights });
+    notes.push(...r.notes);
+    if (r.results.length < 3 && criteria.keywordIds?.length) {
+      r = await runSearch({ ...criteria, keywordIds: [], keywordNames: [] }, { pages: 3, profile, weights });
+      notes.push('Few exact theme matches, so theme keywords were relaxed.');
+    }
+    all.push(...r.results);
+  }
+  const unique = new Map(all.map((t) => [t.key, t]));
+  return { results: sortResults([...unique.values()], 'personal'), notes: Array.from(new Set(notes)), criteria: firstCriteria! };
+}
+
+// ---------------- Home rows ----------------
+
+export interface HomeRow {
+  id: string;
+  title: string;
+  subtitle?: string;
+  items: ScoredTitle[];
+}
+
+export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatched', who: ForWhom = 'me'): Promise<{ rows: HomeRow[]; notes: string[] }> {
+  const ctx = await loadCtx();
+  const profile = profileFor(ctx, who);
+  const mt: MediaType = ctx.settings.defaultMediaType === 'tv' ? 'tv' : 'movie';
+  const other: MediaType = mt === 'movie' ? 'tv' : 'movie';
+  const base: SearchCriteria = { mediaType: mt, watched: seen, sort: 'personal' };
+  const notes: string[] = [];
+  // All rows load in parallel; they are shown in this fixed order.
+  const tasks: Promise<HomeRow | null>[] = [];
+  // When picking for someone else (or both of you), also leave out what they've already seen.
+  const partnerSaw = (t: ScoredTitle) => othersSaw(ctx, who, t.key);
+  const forOthers = whoIs(ctx, who).ids.length > 0;
+  const safe = async (fn: () => Promise<HomeRow | null>): Promise<HomeRow | null> => {
+    try {
+      const r = await fn();
+      if (r && seen === 'unwatched' && forOthers) r.items = r.items.filter((t) => !partnerSaw(t));
+      return r && r.items.length ? r : null;
+    } catch (e) {
+      if (e instanceof ApiError && e.kind === 'auth') throw e;
+      if (e instanceof ApiError && e.kind === 'network') offline = e;
+      else notes.push((e as Error).message);
+      return null;
+    }
+  };
+  let offline: ApiError | null = null;
+
+  // Shows you've started but not finished (episode tracking), most recently watched first.
+  if (who === 'me') {
+    tasks.push(safe(async () => {
+      const counts = await getEpisodeCounts();
+      if (!counts.size) return null;
+      const ids = [...counts.entries()].sort((x, y) => y[1].lastAt.localeCompare(x[1].lastAt)).map(([id]) => id);
+      const items = await enrich(ids.slice(0, 30).map((id) => ({ mediaType: 'tv' as const, id, title: '', genreIds: [] })), ctx, { profile });
+      const inProgress = items.filter((t) => {
+        const total = (t.detail.seasons ?? []).filter((x) => x.seasonNumber > 0).reduce((n, x) => n + x.episodeCount, 0);
+        return (counts.get(t.detail.id)?.count ?? 0) < total;
+      });
+      inProgress.sort((x, y) => ids.indexOf(x.detail.id) - ids.indexOf(y.detail.id));
+      return { id: 'continue', title: 'Continue Watching', subtitle: 'Shows you’ve started', items: inProgress };
+    }));
+  }
+
+  // Pool for "Recommended for you": popular + well-rated on your services + recs from your favorites.
+  tasks.push(safe(async () => {
+    const [a, b] = await Promise.all([
+      runSearch({ ...base, minTmdb: 6.5, minVotes: 300 }, { pages: 2, profile }),
+      runSearch({ ...base, sort: 'tmdb_rating', minVotes: 1000 }, { pages: 1, profile }),
+    ]);
+    let pool = [...a.results, ...b.results];
+    const seeds = profile.liked.slice(0, 3);
+    for (const s of seeds) {
+      const [smt, sid] = s.key.split(':');
+      const recs = await runSearch({ ...base, mediaType: smt as MediaType, similarTo: [{ mediaType: smt as MediaType, id: +sid, title: s.title }] }, { pages: 1, profile });
+      pool = pool.concat(recs.results);
+    }
+    const unique = [...new Map(pool.map((t) => [t.key, t])).values()];
+    return { id: 'recommended', title: who === 'me' ? 'Recommended for You' : `Recommended for ${whoLabel(ctx, who)}`, subtitle: profile.feedbackCount ? undefined : 'Rate titles to personalize', items: diversify(sortResults(unique)).slice(0, 20) };
+  }));
+
+  const seed = profile.liked[0];
+  if (seed) {
+    tasks.push(safe(async () => {
+      const [smt, sid] = seed.key.split(':');
+      const r = await runSearch({ ...base, mediaType: smt as MediaType, similarTo: [{ mediaType: smt as MediaType, id: +sid, title: seed.title }] }, { pages: 1, profile });
+      return { id: 'because', title: `Because You Liked ${seed.title}`, items: r.results.slice(0, 20) };
+    }));
+  }
+
+  tasks.push(safe(async () => {
+    const r = await runSearch({ ...base, sort: 'tmdb_rating', minVotes: 1500 }, { pages: 2, profile });
+    return { id: 'toprated', title: 'Top Rated on Your Services', subtitle: 'TMDB rating, 1,500+ votes', items: sortResults(r.results, 'tmdb_rating').slice(0, 20) };
+  }));
+
+  tasks.push(safe(async () => {
+    const r = await runSearch({ ...base, recentDays: 365, minVotes: 20, sort: 'popularity' }, { pages: 1, profile });
+    return {
+      id: 'new',
+      title: 'New Releases on Your Services',
+      subtitle: 'Released in the last year (no source reports "date added")',
+      items: r.results.slice(0, 20),
+    };
+  }));
+
+  tasks.push(safe(async () => {
+    const r = await runSearch({ ...base, minTmdb: 7.2, minVotes: 80, maxVotes: 1200, sort: 'tmdb_rating' }, { pages: 2, profile });
+    return { id: 'gems', title: 'Hidden Gems', subtitle: 'Highly rated, fewer votes', items: r.results.slice(0, 20) };
+  }));
+
+  const topGenre = Object.values(profile.features)
+    .filter((f) => f.feature.startsWith('kw:') || f.feature.startsWith('genre:'))
+    .sort((a, b) => b.effective - a.effective)[0];
+  if (topGenre && topGenre.effective > 0.15) {
+    tasks.push(safe(async () => {
+      const name = topGenre.feature.split(':').slice(1).join(':');
+      let criteria: SearchCriteria = { ...base };
+      if (topGenre.feature.startsWith('genre:')) {
+        const ids = await resolveGenres([name], mt, []);
+        if (!ids.length) return null;
+        criteria = { ...criteria, genreIds: ids };
+      } else {
+        const kw = (await tmdb.searchKeyword(name)).find((k) => k.name.toLowerCase() === name.toLowerCase());
+        if (!kw) return null;
+        criteria = { ...criteria, keywordIds: [kw.id] };
+      }
+      const r = await runSearch(criteria, { pages: 1, profile });
+      return { id: 'explore', title: `Continue Exploring: ${name}`, subtitle: 'Your strongest taste signal', items: r.results.slice(0, 20) };
+    }));
+  }
+
+  // The other kind (TV shows when your default is movies, and vice versa).
+  const otherLabel = other === 'tv' ? 'Shows' : 'Movies';
+  tasks.push(safe(async () => {
+    const r = await runSearch({ ...base, mediaType: other, minTmdb: 6.5, minVotes: 200 }, { pages: 2, profile });
+    return { id: 'other-recs', title: `${otherLabel} for You`, subtitle: other === 'tv' ? 'TV series on your services' : 'Movies on your services', items: sortResults(r.results).slice(0, 20) };
+  }));
+  tasks.push(safe(async () => {
+    const r = await runSearch({ ...base, mediaType: other, sort: 'tmdb_rating', minVotes: 800 }, { pages: 1, profile });
+    return { id: 'other-top', title: `Top Rated ${otherLabel} on Your Services`, subtitle: 'TMDB rating, 800+ votes', items: sortResults(r.results, 'tmdb_rating').slice(0, 20) };
+  }));
+
+  tasks.push(safe(async () => {
+    if (seen === 'watched') return null;
+    const wl = [...ctx.users.values()].filter((u) => u.watchlist && !isSeen(u));
+    if (!wl.length) return null;
+    const items = await enrich(
+      wl.map((u) => ({ mediaType: u.mediaType, id: u.id, title: u.title, posterPath: u.posterPath, year: u.year, genreIds: [] })),
+      ctx,
+      { profile },
+    );
+    const allowed = allowedClasses(ctx.settings.availability);
+    const watchable = items.filter((t) => isWatchable(t.availability, allowed));
+    return { id: 'watchlist', title: 'From Your Watchlist', subtitle: 'Streaming on your services now', items: sortResults(watchable).slice(0, 20) };
+  }));
+
+  const rows = (await Promise.all(tasks)).filter((r): r is HomeRow => !!r);
+  // Nothing at all because there's no connection: say so plainly instead of an empty Home.
+  if (!rows.length && offline) throw new ApiError('Can’t reach the movie database. Check your Wi-Fi or mobile data, then pull down to try again.', 'TMDB', undefined, 'network');
+  if (offline) notes.push('Some rows couldn’t load (no connection). Pull down to try again.');
+  return { rows, notes };
+}
+
+/** Mark a title seen / not seen from anywhere (lists, cards). Seen titles leave the watchlist. */
+export async function setSeen(detail: TitleDetail, seen: boolean): Promise<void> {
+  await rememberFeatures(detail);
+  await upsertUserTitle(detail.mediaType, detail.id, {
+    title: detail.title,
+    posterPath: detail.posterPath,
+    year: detail.year,
+    watched: seen,
+    ...(seen ? { watchlist: false } : { rating: null, thumb: 0 }),
+  });
+}

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join Family Feature</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --bg:#020A26; --card:#0D1D47; --text:#F5F7FC; --dim:#BFC8E0; --gold:#F8B818; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:440px; margin:0 auto; padding:32px 16px 48px; text-align:center; }
+  img { width:96px; height:96px; }
+  h1 { font-size:26px; margin:12px 0 4px; }
+  p { color:var(--dim); margin:8px 0; }
+  .code { display:inline-block; margin:14px 0 6px; padding:10px 14px; border-radius:12px; background:var(--card); font:700 17px/1.2 ui-monospace, monospace; letter-spacing:1px; word-break:break-all; }
+  a.btn, button.btn { display:block; width:100%; margin:14px 0 0; padding:16px; border:0; border-radius:14px; font:700 17px system-ui, sans-serif; text-decoration:none; cursor:pointer; }
+  .primary { background:var(--gold); color:#1A1200; }
+  .secondary { background:var(--card); color:var(--text); }
+  .small { font-size:14px; }
+  #msg { color:var(--gold); min-height:1.4em; }
+</style>
+</head>
+<body>
+<main>
+  <img src="logo.png" alt="Family Feature logo">
+  <h1>Join Family Feature</h1>
+  <p id="intro">You’ve been invited to a family household.</p>
+  <div id="codebox" hidden><div class="code" id="code"></div></div>
+
+  <button class="btn primary" id="install">Install the app</button>
+  <p class="small">Then open it. Your household code fills in automatically.</p>
+
+  <a class="btn secondary" id="open" href="#">I already have the app: open it</a>
+  <p id="msg"></p>
+</main>
+<script>
+  var APK = 'https://github.com/brianjhaase-ai/haasewald.movies/releases/latest/download/family-feature.apk';
+  var ALPHA = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{20}$/;
+  var raw = (new URLSearchParams(location.search).get('code') || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  var code = ALPHA.test(raw) ? raw : '';
+  var pretty = code ? code.match(/.{4}/g).join('-') : '';
+  if (code) {
+    document.getElementById('codebox').hidden = false;
+    document.getElementById('code').textContent = pretty;
+  } else {
+    document.getElementById('intro').textContent = 'Install the app to get started.';
+    document.getElementById('open').hidden = true;
+  }
+  // Opens the app straight on the join screen (Chrome on Android), or the download if it isn't installed.
+  var deep = 'intent://join?code=' + pretty + '#Intent;scheme=haasewald;package=com.haasewald.movies;S.browser_fallback_url=' + encodeURIComponent(APK) + ';end';
+  document.getElementById('open').href = code ? deep : APK;
+
+  document.getElementById('install').addEventListener('click', function () {
+    var go = function () { location.href = APK; };
+    // A fresh install can't see this link, so hand the code over through the clipboard.
+    if (code && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText('Family Feature household https://brianjhaase-ai.github.io/haasewald.movies/join/?code=' + pretty)
+        .then(function () { document.getElementById('msg').textContent = 'Code copied. Downloading…'; setTimeout(go, 400); }, go);
+    } else go();
+  });
+</script>
+</body>
+</html>

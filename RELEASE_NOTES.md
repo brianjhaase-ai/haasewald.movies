@@ -1,0 +1,39 @@
+Version 0.1.18: watching together
+
+- Who's watching? On Home and in Pick for me, tap any mix of people (you, your wife, others) to get picks you'd all like. Anything one of you dislikes or has seen is left out.
+- Long-press any poster on Home to see why it was picked, or to mark it Not for me or add it to the Watchlist.
+- More variety: recommendations no longer fill up with one genre.
+- Watchlist shows who added each title and who in the family has already seen it.
+- Automatic daily backup (Profile → Backup & Restore): saves a backup file to a folder you choose, like Download, once a day. It survives uninstalling.
+- Reinstalling now also brings back your taste tags and streaming services when you rejoin your household. Old leftover entries are cleaned up.
+- Clear message when there's no internet, instead of an empty Home.
+- The version number is shown at the bottom of the Profile tab.
+- Faster: Home no longer rebuilds every two minutes, and movie details load from memory.
+
+Version 0.1.17: invites that just work
+
+- Invite link is now a normal web link that opens in any messaging app. It installs the app (or opens it) and fills in the household code automatically.
+- The welcome screen always offers "Join your family's household", even when the keys came from the family.
+- Inviting before you have a household starts one first, so the invite always includes the join code.
+- If you open an invite while already in another household, the app offers to switch.
+- Household sync now runs every two minutes while the app is open, so new members show up on their own.
+- "Both of us" now means you and the family member on their own phone.
+- Reinstalling no longer loses your ratings: rejoin your household with the same name and your ratings, seen movies and Not for me picks come back (the watchlist is shared anyway).
+- No more duplicate people after a reinstall, and leaving a household while offline finishes once you're back online.
+- Fixes: a sync could undo "Leave household"; a quick double tap in Pick for me skipped two picks.
+
+Version 0.1.16: Not for me
+
+- Pick for me: new Not for me button. Tell it you're not interested (optionally why: too violent, too slow…) and it shows fewer like that.
+- Pick for me: the Save button is now labeled Add to Watchlist.
+- Pick for me no longer runs out. It keeps loading more matches as you go.
+
+Version 0.1.15: the Family Feature look
+
+- New app icon: the Family Feature logo (clapperboard, family and film strip).
+- The app now uses the logo's navy, white and gold colors throughout.
+- The logo appears next to the name on Home and on the About page.
+- Shorter invite message: an install link and, if you have a household, a join link.
+- Family members are never asked for API keys: a new phone takes them from the family automatically (after the owner's phone has opened this version once).
+- An invite link opens straight to joining the household.
+- Mark What You've Seen: pick a genre, search for titles by name, and the list keeps loading as you scroll (it never runs out, and "Haven't seen it" is remembered).

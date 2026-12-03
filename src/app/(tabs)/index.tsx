@@ -1,0 +1,154 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import React, { useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Text } from '@/ui/Text';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { imageUrl } from '@/lib/api/tmdb';
+import { getPeople } from '@/lib/db/repo';
+import { buildHome, loadCtx, whoLabel, type ForWhom } from '@/lib/engine';
+import { Button, Card, ProviderBadge, Empty, ErrorBox, Loading, Notes, ScoreBadge, SeenSegment, TitleRow, openTitle, titleMenu, type SeenMode } from '@/ui/components';
+import { useAsync } from '@/ui/hooks';
+import { WhoChips } from '@/ui/WhoChips';
+import { C, S, T } from '@/ui/theme';
+
+export default function Home() {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const [refreshing, setRefreshing] = useState(false);
+  const [seen, setSeen] = useState<SeenMode>('unwatched');
+  const [who, setWho] = useState<ForWhom>('me');
+  const people = useAsync(getPeople, [], ['profile', 'restore']);
+  const home = useAsync(async () => {
+    const [h, ctx] = await Promise.all([buildHome(seen, who), loadCtx()]);
+    return { ...h, ctx };
+  }, [seen, JSON.stringify(who)], ['settings', 'subscriptions', 'user', 'profile', 'restore', 'keys']);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    home.reload();
+    setTimeout(() => setRefreshing(false), 600);
+  };
+
+  const hero = home.data?.rows[0]?.items[0];
+  const ctx = home.data?.ctx;
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: C.bg }}
+      contentContainerStyle={{ paddingBottom: 30 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.accent} colors={[C.accent]} progressBackgroundColor={C.card} />}
+    >
+      {hero ? (
+        <Pressable onPress={() => openTitle(hero.detail.mediaType, hero.detail.id)} onLongPress={() => titleMenu(hero)}>
+          <View style={{ height: Math.min(width * 0.82, 360) }}>
+            <Image source={{ uri: imageUrl(hero.detail.backdropPath ?? hero.detail.posterPath, 'w1280') }} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" transition={250} />
+            <LinearGradient colors={['#020A2600', '#020A2666', '#020A26EE', C.bg]} locations={[0, 0.45, 0.82, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+            <View style={{ position: 'absolute', top: insets.top + 12, left: S.pad, right: S.pad, flexDirection: 'row', alignItems: 'center' }}>
+              <Wordmark />
+            </View>
+            <View style={{ position: 'absolute', bottom: 18, left: S.pad, right: S.pad }}>
+              <Text style={[T.label, { color: C.accent }]}>{who === 'me' || !ctx ? 'Top pick for you' : `Top pick for ${whoLabel(ctx, who)}`}</Text>
+              <Text style={[T.display, { marginTop: 6 }]} numberOfLines={2}>
+                {hero.detail.title}
+              </Text>
+              <Text style={[T.small, { marginTop: 4, color: C.textDim }]}>
+                {[hero.detail.year, hero.detail.mediaType === 'tv' ? 'Series' : hero.detail.runtime ? `${hero.detail.runtime} min` : null, hero.detail.genres.slice(0, 2).map((g) => g.name).join(' / ')]
+                  .filter(Boolean)
+                  .join('  ·  ')}
+              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
+                <ProviderBadge t={hero} />
+                <ScoreBadge score={hero.breakdown.score} />
+              </View>
+            </View>
+          </View>
+        </Pressable>
+      ) : (
+        <View style={{ paddingTop: insets.top + 16, paddingHorizontal: S.pad, paddingBottom: 8 }}>
+          <Wordmark />
+        </View>
+      )}
+
+      {ctx && ctx.subs.length === 0 && (
+        <Card style={{ margin: S.pad }}>
+          <Text style={T.h3}>Pick your streaming services</Text>
+          <Text style={[T.body, { marginTop: 4 }]}>Recommendations only count titles included with services you have.</Text>
+          <Button label="Choose services" icon="tv-outline" style={{ marginTop: 12, alignSelf: 'flex-start' }} onPress={() => router.push('/settings/services')} />
+        </Card>
+      )}
+      {ctx && ctx.profile.feedbackCount < 5 && (
+        <Pressable onPress={() => router.push('/quickrate')}>
+          <Card style={{ marginHorizontal: S.pad, marginBottom: 18, flexDirection: 'row', alignItems: 'center' }}>
+            <Ionicons name="star-half-outline" size={26} color={C.accent} />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={T.h3}>Teach it your taste</Text>
+              <Text style={T.small}>Rate a few titles you’ve seen. {ctx.profile.feedbackCount}/5 so far.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={C.muted} />
+          </Card>
+        </Pressable>
+      )}
+
+      {/* Primary discovery actions */}
+      <View style={{ marginHorizontal: S.pad, marginBottom: 16, gap: 10 }}>
+        <Pressable
+          onPress={() => router.push('/pick')}
+          accessibilityRole="button"
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', backgroundColor: C.accent, borderRadius: 16, paddingVertical: 16, paddingHorizontal: 18, opacity: pressed ? 0.85 : 1 })}
+        >
+          <Ionicons name="shuffle" size={24} color="#1A1200" />
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={{ color: '#1A1200', fontSize: 17, fontWeight: '800' }}>Pick Something for Tonight</Text>
+            <Text style={{ color: '#3A2C0E', fontSize: 13, fontWeight: '500', marginTop: 1 }}>Your best unseen matches, one at a time</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color="#1A1200" />
+        </Pressable>
+        <Pressable
+          onPress={() => router.push('/assistant')}
+          accessibilityRole="button"
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', backgroundColor: C.surface, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF1A', opacity: pressed ? 0.8 : 1 })}
+        >
+          <Ionicons name="sparkles-outline" size={22} color={C.accent} />
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={{ color: C.text, fontSize: 15.5, fontWeight: '700' }}>Ask for something specific</Text>
+            <Text style={T.small}>“A gritty western under two hours”</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={C.muted} />
+        </Pressable>
+      </View>
+      <WhoChips people={people.data ?? []} value={who} onChange={setWho} style={{ marginHorizontal: S.pad, marginBottom: 10 }} />
+      <SeenSegment value={seen} onChange={setSeen} style={{ marginHorizontal: S.pad, marginBottom: 18 }} />
+      {home.loading && !home.data && <Loading label="Finding things you can watch…" />}
+      {home.error && <ErrorBox error={home.error} onRetry={home.reload} />}
+      {home.data && <Notes notes={home.data.notes} />}
+      {home.data?.rows.map((r) => (
+        <TitleRow key={r.id} title={r.title} subtitle={r.subtitle} items={r.id === 'recommended' ? r.items.slice(1) : r.items} />
+      ))}
+      {home.data && home.data.rows.length === 0 && !home.error && (
+        <Empty
+          icon="tv-outline"
+          title="Nothing to show yet"
+          body="Select your streaming services and make sure your TMDB key is set. If you only allow 'included' titles, try enabling free-with-ads in Streaming Services."
+        />
+      )}
+      <Text style={[T.small, { textAlign: 'center', marginTop: 8, paddingHorizontal: S.pad }]}>
+        Data: TMDB · Streaming availability: JustWatch{ctx?.hasOmdb ? ' · IMDb ratings via OMDb' : ''}
+      </Text>
+    </ScrollView>
+  );
+}
+
+/** "Family Feature" wordmark in the display serif. */
+function Wordmark() {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <Image source={require('../../../assets/images/family-feature-logo.png')} style={{ width: 30, height: 30, marginRight: 8 }} contentFit="contain" accessibilityIgnoresInvertColors />
+      <Text style={T.brand}>
+        Family <Text style={[T.brand, { color: C.text }]}>Feature</Text>
+      </Text>
+    </View>
+  );
+}

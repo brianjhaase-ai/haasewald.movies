@@ -1,0 +1,155 @@
+name: Android APK
+
+# - Every push: typecheck, lint, unit tests, build an APK and attach it to the run as an artifact.
+# - Release: when "version" in package.json has no GitHub Release yet (or a "v1.2.3" tag is pushed),
+#   the build is signed with your permanent key and published as a GitHub Release automatically.
+# - Manual: Actions tab → "Android APK" → Run workflow.
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HAS_SIGNING: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npx eslint .
+
+      - name: Unit tests
+        run: npx jest --ci --forceExit
+
+      - name: Version
+        id: version
+        run: |
+          PKG=$(node -p "require('./package.json').version")
+          RELEASE=false
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            V="${GITHUB_REF#refs/tags/v}"; RELEASE=true
+          elif [ "$HAS_SIGNING" = "true" ] && ! git ls-remote --exit-code --tags origin "refs/tags/v$PKG" >/dev/null; then
+            V="$PKG"; RELEASE=true
+          else
+            V="0.0.${GITHUB_RUN_NUMBER}"
+          fi
+          IFS='.' read -r MA MI PA <<< "$V"
+          CODE=$(( ${MA:-0} * 10000 + ${MI:-0} * 100 + ${PA:-0} ))
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+          echo "Building version $V (code $CODE), release=$RELEASE"
+
+      - name: Releases require the signing key
+        if: steps.version.outputs.release == 'true' && env.HAS_SIGNING != 'true'
+        run: |
+          echo "::error::Signing secrets are missing. Releases must be signed with your permanent key or updates will not install over the existing app. See docs/RELEASING.md."
+          exit 1
+
+      - name: Generate native Android project
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Build release APK
+        working-directory: android
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          # Household sync (Firebase). Not a password: the database rules and the household code protect the data.
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+        # arm64-v8a covers every Android phone sold in the last several years and keeps the APK small.
+        # Retry once: dependency downloads from public repositories occasionally fail briefly.
+        run: |
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon || {
+            echo "::warning::Build failed, retrying once in 60s (often a temporary download problem)"
+            sleep 60
+            ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --refresh-dependencies
+          }
+
+      - name: Sign APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPECTED_CERT_SHA256: fbf44ec776aa81ea041b8eed5d8e92879a5f0fbf90b46153ed9c348141c44c0b
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          IN=android/app/build/outputs/apk/release/app-release.apk
+          mkdir -p dist
+          if [ "$HAS_SIGNING" = "true" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > release.jks
+            OUT="dist/family-feature-${{ steps.version.outputs.version }}.apk"
+            "$BT/apksigner" sign --ks release.jks --ks-pass env:KS_PASS --key-pass env:KEY_PASS --ks-key-alias "$KEY_ALIAS" --out "$OUT" "$IN"
+            rm -f release.jks
+            # Make sure the secrets produced YOUR key (same key = updates install in place).
+            DIGEST=$("$BT/apksigner" verify --print-certs "$OUT" | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}')
+            if [ "$DIGEST" != "$EXPECTED_CERT_SHA256" ]; then
+              echo "::error::APK was signed with an unexpected key ($DIGEST). Check the ANDROID_* secrets."
+              exit 1
+            fi
+            echo "Signed with the permanent key ✓"
+          else
+            echo "::warning::No signing secrets: this is a TEST build signed with a throwaway key. Later releases cannot update it in place."
+            keytool -genkeypair -keystore throwaway.jks -storepass throwaway -keypass throwaway -alias throwaway -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Test Build" >/dev/null
+            OUT="dist/family-feature-${{ steps.version.outputs.version }}-TEST.apk"
+            "$BT/apksigner" sign --ks throwaway.jks --ks-pass pass:throwaway --key-pass pass:throwaway --ks-key-alias throwaway --out "$OUT" "$IN"
+          fi
+          "$BT/apksigner" verify --print-certs "$OUT" | head -5
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ steps.version.outputs.version }}
+          path: dist/*.apk
+          retention-days: 30
+
+      - name: Add fixed-name copy for invite links
+        if: steps.version.outputs.release == 'true'
+        # Lets one link always fetch the newest app: .../releases/latest/download/family-feature.apk
+        # (double-feature.apk too, so invite links sent before the rename keep working).
+        run: |
+          cp "dist/family-feature-${{ steps.version.outputs.version }}.apk" dist/family-feature.apk
+          cp "dist/family-feature-${{ steps.version.outputs.version }}.apk" dist/double-feature.apk
+
+      - name: Publish GitHub Release
+        if: steps.version.outputs.release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Family Feature ${{ steps.version.outputs.version }}
+          body_path: RELEASE_NOTES.md
+          files: dist/*.apk

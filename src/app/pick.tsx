@@ -1,0 +1,265 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Text } from '@/ui/Text';
+import { imageUrl } from '@/lib/api/tmdb';
+import { getPeople, upsertUserTitle } from '@/lib/db/repo';
+import { diversify, loadCtx, othersSaw, profileFor, rememberFeatures, runSearch, setSeen, sortResults, type ForWhom, type ScoredTitle } from '@/lib/engine';
+import type { MediaType } from '@/lib/types';
+import { Chip, Empty, ErrorBox, Loading, ProviderBadge, ScoreBadge, openTitle } from '@/ui/components';
+import { useAsync } from '@/ui/hooks';
+import { C, S, T } from '@/ui/theme';
+import { WhoChips } from '@/ui/WhoChips';
+
+/**
+ * Quick pick: one title at a time from your best unseen matches on your services.
+ * "Not tonight" moves on (a very light signal), "Seen it" marks it seen, "Add to Watchlist" adds to the
+ * Watchlist, "Watch this" opens the title page with where to watch.
+ */
+export default function Pick() {
+  const { width } = useWindowDimensions();
+  const [mt, setMt] = useState<MediaType>('movie');
+  const [short, setShort] = useState(false);
+  const [who, setWho] = useState<ForWhom>('me');
+  const people = useAsync(getPeople, [], ['profile', 'restore']);
+  const [index, setIndex] = useState(0);
+  const [flash, setFlash] = useState<string | null>(null);
+  const [askWhy, setAskWhy] = useState(false);
+
+  const [list, setList] = useState<ScoredTitle[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const [done, setDone] = useState(false);
+  // Where the next batch comes from. Never runs dry: it pages deeper, then loosens the quality bar,
+  // then brings back titles you said "Not tonight" to.
+  const cur = useRef({ gen: 0, tier: 0, page: 1, allowSkipped: false, shown: new Set<string>(), busy: false });
+
+  async function loadMore(reset = false) {
+    if (reset) {
+      cur.current = { gen: cur.current.gen + 1, tier: 0, page: 1, allowSkipped: false, shown: new Set(), busy: false };
+      setList([]);
+      setIndex(0);
+      setDone(false);
+      setError(null);
+    }
+    const st = cur.current;
+    if (st.busy) return;
+    st.busy = true;
+    setLoading(true);
+    const gen = st.gen;
+    try {
+      const ctx = await loadCtx();
+      const got: ScoredTitle[] = [];
+      for (let tries = 0; tries < 8 && got.length < 10; tries++) {
+        const r = await runSearch(
+          { mediaType: mt, watched: 'unwatched', sort: 'personal', ...PICK_TIERS[st.tier], runtimeMax: short && mt === 'movie' ? 120 : undefined },
+          { pages: 3, startPage: st.page, profile: profileFor(ctx, who) },
+        );
+        if (gen !== cur.current.gen) return;
+        for (const x of diversify(sortResults(r.results), 3)) {
+          const u = ctx.users.get(x.key);
+          // Watching together: skip anything one of the others has already seen.
+          if (othersSaw(ctx, who, x.key)) continue;
+          if (st.shown.has(x.key) || u?.watchlist || u?.notInterested || (u?.skipped && !st.allowSkipped)) continue;
+          st.shown.add(x.key);
+          got.push(x);
+        }
+        st.page += 3;
+        if (r.exhausted || st.page > 500) {
+          st.page = 1;
+          st.tier += 1;
+          if (st.tier >= PICK_TIERS.length) {
+            if (st.allowSkipped) {
+              if (!got.length) setDone(true);
+              break;
+            }
+            // Gone through everything: start again, this time including "Not tonight" titles.
+            st.tier = 0;
+            st.allowSkipped = true;
+          }
+        }
+      }
+      if (gen === cur.current.gen) setList((l) => [...l, ...got]);
+    } catch (e) {
+      if (gen === cur.current.gen) setError(e as Error);
+    } finally {
+      if (gen === cur.current.gen) {
+        st.busy = false;
+        setLoading(false);
+      }
+    }
+  }
+
+  // First batch whenever Movies/TV or "Under 2 hours" changes; more as you near the end.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetching data when the filters change
+    void loadMore(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mt, short, JSON.stringify(who)]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetching the next batch
+    if (!done && !error && list.length > 0 && index >= list.length - 4) void loadMore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, list.length, done, error]);
+
+  const t: ScoredTitle | undefined = list[index];
+
+  const next = (msg?: string) => {
+    setFlash(msg ?? null);
+    setAskWhy(false);
+    setIndex((i) => i + 1);
+  };
+  const acting = useRef(false);
+  const remember = async (fn: () => Promise<unknown>) => {
+    // A quick double tap must not act on (and skip past) two picks: ignore taps while one is saving.
+    if (!t || acting.current) return new Promise<never>(() => {});
+    acting.current = true;
+    try {
+      await rememberFeatures(t.detail).catch(() => {});
+      await fn();
+    } finally {
+      acting.current = false;
+    }
+  };
+
+  const notTonight = () =>
+    remember(() => upsertUserTitle(t!.detail.mediaType, t!.detail.id, { title: t!.detail.title, posterPath: t!.detail.posterPath, year: t!.detail.year, skipped: true })).then(() =>
+      next(),
+    );
+  // "Not for me": a real dislike (unlike "Not tonight"). An optional reason teaches it what to avoid.
+  const notForMe = (reason?: string) =>
+    remember(() =>
+      upsertUserTitle(t!.detail.mediaType, t!.detail.id, {
+        title: t!.detail.title,
+        posterPath: t!.detail.posterPath,
+        year: t!.detail.year,
+        notInterested: true,
+        watchlist: false,
+        ...(reason ? { tags: [reason] } : {}),
+      }),
+    ).then(() => next(`Got it. Fewer like “${t!.detail.title}”${reason ? ` (${WHY.find((w) => w.key === reason)?.label.toLowerCase()})` : ''}`));
+  const seenIt = () => remember(() => setSeen(t!.detail, true)).then(() => next(`Marked “${t!.detail.title}” as seen`));
+  const save = () =>
+    remember(() => upsertUserTitle(t!.detail.mediaType, t!.detail.id, { title: t!.detail.title, posterPath: t!.detail.posterPath, year: t!.detail.year, watchlist: true })).then(() =>
+      next(`Saved “${t!.detail.title}” to your Watchlist`),
+    );
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: S.pad, paddingBottom: 40 }}>
+      <WhoChips people={people.data ?? []} value={who} onChange={setWho} style={{ marginBottom: 10 }} />
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        <Chip label="Movies" selected={mt === 'movie'} onPress={() => { setMt('movie'); setIndex(0); }} />
+        <Chip label="TV shows" selected={mt === 'tv'} onPress={() => { setMt('tv'); setIndex(0); }} />
+        {mt === 'movie' && <Chip label="Under 2 hours" icon="time-outline" selected={short} onPress={() => { setShort((s) => !s); setIndex(0); }} />}
+      </View>
+
+      {loading && !t && <Loading label="Finding your best matches…" />}
+      {error && !t && <ErrorBox error={error} onRetry={() => void loadMore(true)} />}
+      {flash ? <Text style={[T.small, { color: C.ok, marginTop: 12 }]}>{flash}</Text> : null}
+
+      {!loading && !error && done && !t && (
+        <Empty
+          icon="checkmark-done-outline"
+          title="That’s everything"
+          body="You’ve gone through every match on your services. Try TV shows, turn off “Under 2 hours”, or add more services in Settings."
+          action={<Chip label="Start over" icon="refresh" onPress={() => void loadMore(true)} />}
+        />
+      )}
+
+      {t && (
+        <View style={{ marginTop: 14, backgroundColor: C.surface, borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: C.border }}>
+          <Pressable onPress={() => openTitle(t.detail.mediaType, t.detail.id)}>
+            <View style={{ height: (width - S.pad * 2) * 1.28 }}>
+              <Image
+                source={{ uri: imageUrl(t.detail.posterPath ?? t.detail.backdropPath, 'w780') }}
+                style={{ width: '100%', height: '100%' }}
+                contentFit="cover"
+                transition={200}
+              />
+              <LinearGradient colors={['#020A2600', '#020A26EE']} locations={[0.5, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+              <View style={{ position: 'absolute', left: 14, right: 14, bottom: 12 }}>
+                <Text style={[T.label, { color: C.accent }]}>Pick {index + 1}</Text>
+                <Text style={[T.display, { marginTop: 4 }]} numberOfLines={2}>{t.detail.title}</Text>
+                <Text style={[T.small, { color: C.textDim }]}>
+                  {[t.detail.year, t.detail.runtime ? `${t.detail.runtime} min` : null, t.detail.genres.slice(0, 3).map((g) => g.name).join(' · ')].filter(Boolean).join(' · ')}
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+                  <ProviderBadge t={t} />
+                  <ScoreBadge score={t.breakdown.score} />
+                </View>
+              </View>
+            </View>
+          </Pressable>
+          <View style={{ padding: 14 }}>
+            <Text style={T.body} numberOfLines={4}>{t.detail.overview}</Text>
+            {t.explanation[0] ? (
+              <View style={{ marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: `${C.accent}12` }}>
+                <Text style={[T.label, { color: C.accent, marginBottom: 4 }]}>Why this pick</Text>
+                <Text style={[T.small, { color: C.textDim }]} numberOfLines={3}>
+                  {t.explanation[0]}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          {askWhy ? (
+            <View style={{ padding: 14, borderTopWidth: 1, borderTopColor: C.border }}>
+              <Text style={[T.h3, { marginBottom: 8 }]}>What puts you off? (optional)</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {WHY.map((w) => (
+                  <Chip key={w.key} label={w.label} onPress={() => notForMe(w.key)} />
+                ))}
+              </View>
+              <View style={{ flexDirection: 'row', gap: 18, marginTop: 12 }}>
+                <Pressable onPress={() => notForMe()} hitSlop={8} accessibilityRole="button">
+                  <Text style={{ color: C.accent, fontWeight: '700' }}>Just not interested</Text>
+                </Pressable>
+                <Pressable onPress={() => setAskWhy(false)} hitSlop={8} accessibilityRole="button">
+                  <Text style={T.small}>Cancel</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+          <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.border }}>
+            <PickButton icon="close" label="Not tonight" color={C.muted} onPress={notTonight} />
+            <PickButton icon="ban-outline" label="Not for me" color={C.warn} onPress={() => setAskWhy(true)} />
+            <PickButton icon="eye-outline" label="Seen it" color={C.ok} onPress={seenIt} />
+            <PickButton icon="bookmark-outline" label="Add to Watchlist" color={C.info} onPress={save} />
+            <PickButton icon="play" label="Watch" color={C.accent} onPress={() => openTitle(t.detail.mediaType, t.detail.id)} />
+          </View>
+        </View>
+      )}
+      <Pressable onPress={() => router.back()} style={{ marginTop: 16, alignSelf: 'center' }}>
+        <Text style={T.small}>Done</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+/** Reasons map to the same taste tags as the rating screen, so they feed the taste profile. */
+const PICK_TIERS = [
+  { minTmdb: 6, minVotes: 150 },
+  { minTmdb: 5.5, minVotes: 40 },
+  { minTmdb: 5, minVotes: 10 },
+];
+
+const WHY: { key: string; label: string }[] = [
+  { key: 'violent', label: 'Too violent' },
+  { key: 'dark-tone', label: 'Too dark' },
+  { key: 'romantic', label: 'Romance-heavy' },
+  { key: 'funny', label: 'Silly / comedy' },
+  { key: 'slow-pacing', label: 'Looks slow' },
+  { key: 'too-long', label: 'Too long' },
+  { key: 'cheesy', label: 'Cheesy' },
+];
+
+function PickButton({ icon, label, color, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; color: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 72, paddingVertical: 14, opacity: pressed ? 0.6 : 1 })}>
+      <Ionicons name={icon} size={26} color={color} />
+      <Text style={{ color, fontSize: 12.5, fontWeight: '700', marginTop: 4, textAlign: 'center' }} numberOfLines={2}>{label}</Text>
+    </Pressable>
+  );
+}
