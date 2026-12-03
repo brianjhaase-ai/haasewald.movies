@@ -10,6 +10,7 @@ import { enrich, keyOf, loadCtx, type ScoredTitle } from '@/lib/engine';
 import { Chip, Empty, ErrorBox, Loading, TitleListItem } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { addToPollWithFeedback, useInHousehold } from '@/ui/pollActions';
+import { leavingLabel, leavingSoon } from '@/lib/leavingSoon';
 import { C, S, T } from '@/ui/theme';
 
 type Sort = 'added' | 'score' | 'rating' | 'runtime' | 'title';
@@ -43,6 +44,8 @@ export default function Watchlist() {
     }
     return { items, missing, family, allowed: allowedClasses(ctx.settings.availability) };
   }, [], ['user', 'subscriptions', 'settings', 'restore', 'household']);
+
+  const leaving = useAsync(async () => new Map((await leavingSoon()).items.map((i) => [i.key, leavingLabel(i)])), [], ['user', 'subscriptions', 'keys', 'restore']);
 
   const shown = useMemo(() => {
     if (!q.data) return [];
@@ -106,6 +109,7 @@ export default function Watchlist() {
             t={item}
             footer={
               <View style={{ marginTop: 8 }}>
+              {leaving.data?.get(item.key) ? <Text style={[T.small, { color: C.warn, fontWeight: '700', marginBottom: 6 }]}>{leaving.data.get(item.key)}</Text> : null}
               {q.data?.family.get(item.key) ? <Text style={[T.small, { color: C.accent, marginBottom: 6 }]}>{q.data.family.get(item.key)}</Text> : null}
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 <Action icon="star-outline" label="Rate it" onPress={() => router.push({ pathname: '/feedback/[type]/[id]', params: { type: item.detail.mediaType, id: String(item.detail.id) } })} />

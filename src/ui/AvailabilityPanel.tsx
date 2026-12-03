@@ -64,11 +64,14 @@ export function AvailabilityPanel({
   title,
   secondaryError,
   hasSecondaryKey,
+  leaving,
 }: {
   summary: AvailabilitySummary;
   title: string;
   secondaryError?: string | null;
   hasSecondaryKey: boolean;
+  /** e.g. "Leaves Netflix in 5 days" */
+  leaving?: string | null;
 }) {
   const [showAll, setShowAll] = useState(false);
   const color = AVAIL_COLOR[summary.best];
@@ -81,6 +84,12 @@ export function AvailabilityPanel({
         <Ionicons name={head.icon} size={26} color={color} />
         <Text style={[T.h3, { marginLeft: 8, flex: 1, color, fontSize: 17 }]}>{head.text(summary)}</Text>
       </View>
+      {leaving ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
+          <Ionicons name="time-outline" size={16} color={C.warn} />
+          <Text style={[T.small, { color: C.warn, marginLeft: 6, fontWeight: '700' }]}>{leaving}</Text>
+        </View>
+      ) : null}
       {summary.best !== 'included' && summary.best !== 'unknown' && (
         <Text style={[T.small, { marginTop: 4 }]}>{CLASS_LABEL[summary.best]}. Additional payment or subscription required.</Text>
       )}

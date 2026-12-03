@@ -41,6 +41,8 @@ export default function Settings() {
 
       <SectionTitle>Household & Taste</SectionTitle>
       <Item icon="people-outline" title="Household & Invites" sub="Add someone you watch with, or invite them to install the app" onPress={() => router.push('/settings/household')} />
+      <Item icon="stats-chart-outline" title="Family Stats" sub="What everyone watched this month, and where you agree" onPress={() => router.push('/stats')} />
+      <Item icon="time-outline" title="Leaving Soon" sub="Watchlist titles about to leave your services" onPress={() => router.push('/leaving')} />
       <Item icon="person-circle-outline" title="Taste Profile" sub="See and correct what the app has learned" onPress={() => router.push('/settings/profile')} />
       <Item icon="eye-outline" title="Mark What You’ve Seen" sub="Quickly mark and rate movies you’ve watched" onPress={() => router.push('/quickrate')} />
       <Item icon="cloud-upload-outline" title="Import from IMDb or Letterboxd" sub="Bring in ratings, watched and watchlist" onPress={() => router.push('/settings/import')} />

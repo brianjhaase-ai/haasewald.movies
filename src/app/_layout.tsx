@@ -112,6 +112,8 @@ export default function RootLayout() {
           <Stack.Screen name="settings/household" options={{ title: 'Household' }} />
           <Stack.Screen name="settings/import" options={{ title: 'Import Ratings' }} />
           <Stack.Screen name="join" options={{ headerShown: false }} />
+          <Stack.Screen name="stats" options={{ title: 'Family Stats' }} />
+          <Stack.Screen name="leaving" options={{ title: 'Leaving Soon' }} />
           <Stack.Screen name="pick" options={{ title: 'Pick for Tonight' }} />
           <Stack.Screen name="poll" options={{ title: 'Movie Night Poll' }} />
           <Stack.Screen name="new" options={{ title: 'New on Your Services' }} />

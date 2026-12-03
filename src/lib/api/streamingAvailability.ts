@@ -82,6 +82,7 @@ export function parseStreamingAvailability(json: any, region: string, fetchedAt 
       channel,
       link: typeof o?.link === 'string' ? o.link : null,
       price: o?.price?.formatted ?? null,
+      expiresOn: typeof o?.expiresOn === 'number' && o.expiresOn > 0 ? o.expiresOn : null,
     });
   }
   return { region, source: 'streaming-availability', offers, pageLink: null, fetchedAt };
@@ -136,6 +137,8 @@ export interface StreamingAvailabilityClient {
   lookup(mediaType: MediaType, tmdbId: number, region: string): Promise<RawAvailability | null>;
   /** Titles added to these services in the last `days` days (a few requests; cached for a day). */
   newArrivals(serviceIds: string[], region: string, days: number): Promise<NewArrival[]>;
+  /** Titles leaving these services in the next `days` days; `at` is the day they leave (cached for a day). */
+  leaving(serviceIds: string[], region: string, days: number): Promise<NewArrival[]>;
 }
 
 export function createStreamingAvailabilityClient(
@@ -159,28 +162,36 @@ export function createStreamingAvailabilityClient(
       await cache.set(ck, json);
       return parseStreamingAvailability(json, region);
     },
-    async newArrivals(serviceIds, region, days) {
-      if (!serviceIds.length) return [];
-      const ck = `sa:new:${region}:${[...serviceIds].sort().join(',')}:${days}`;
-      const hit = await cache.get<NewArrival[]>(ck, DAY);
-      if (hit) return hit.data;
-      const key = await getKey();
-      if (!key) return [];
-      const from = Math.floor(Date.now() / 1000) - days * 86400;
-      const out: NewArrival[] = [];
-      let cursor: string | null = null;
-      for (let page = 0; page < 3; page++) {
-        const qs = new URLSearchParams({ country: region.toLowerCase(), catalogs: serviceIds.join(','), change_type: 'new', item_type: 'show', from: String(from), output_language: 'en' });
-        if (cursor) qs.set('cursor', cursor);
-        const json: any = await fetchJson('Streaming Availability', `https://${HOST}/changes?${qs.toString()}`, {
-          headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': HOST },
-        });
-        out.push(...parseChanges(json));
-        if (!json?.hasMore || typeof json?.nextCursor !== 'string') break;
-        cursor = json.nextCursor;
-      }
-      await cache.set(ck, out);
-      return out;
+    newArrivals: (serviceIds, region, days) => {
+      const now = Math.floor(Date.now() / 1000);
+      return changes('new', serviceIds, region, days, { from: String(now - days * 86400) });
+    },
+    leaving: (serviceIds, region, days) => {
+      const now = Math.floor(Date.now() / 1000);
+      return changes('expiring', serviceIds, region, days, { from: String(now), to: String(now + days * 86400) });
     },
   };
+
+  async function changes(type: 'new' | 'expiring', serviceIds: string[], region: string, days: number, range: Record<string, string>): Promise<NewArrival[]> {
+    if (!serviceIds.length) return [];
+    const ck = `sa:${type === 'new' ? 'new' : 'leaving'}:${region}:${[...serviceIds].sort().join(',')}:${days}`;
+    const hit = await cache.get<NewArrival[]>(ck, DAY);
+    if (hit) return hit.data;
+    const key = await getKey();
+    if (!key) return [];
+    const out: NewArrival[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 3; page++) {
+      const qs = new URLSearchParams({ country: region.toLowerCase(), catalogs: serviceIds.join(','), change_type: type, item_type: 'show', ...range, output_language: 'en' });
+      if (cursor) qs.set('cursor', cursor);
+      const json: any = await fetchJson('Streaming Availability', `https://${HOST}/changes?${qs.toString()}`, {
+        headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': HOST },
+      });
+      out.push(...parseChanges(json));
+      if (!json?.hasMore || typeof json?.nextCursor !== 'string') break;
+      cursor = json.nextCursor;
+    }
+    await cache.set(ck, out);
+    return out;
+  }
 }

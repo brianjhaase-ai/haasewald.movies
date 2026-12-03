@@ -10,6 +10,8 @@ import { imageUrl } from '@/lib/api/tmdb';
 import { sqliteCache } from '@/lib/db';
 import { getPeople, getSettings, updateSettings } from '@/lib/db/repo';
 import { newOnYourServices } from '@/lib/newOnServices';
+import { daysLeft, leavingLabel, leavingSoon } from '@/lib/leavingSoon';
+import { streamingAvailability } from '@/lib/services';
 import { buildHome, loadCtx, whoLabel, type ForWhom } from '@/lib/engine';
 import { Button, Card, ProviderBadge, Empty, ErrorBox, Loading, Notes, ScoreBadge, SeenSegment, TitleRow, openTitle, titleMenu, type SeenMode } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
@@ -34,6 +36,12 @@ export default function Home() {
     return r.items.length ? r : null;
   }, [], ['subscriptions', 'restore']);
   const [freshHidden, setFreshHidden] = useState(false);
+  // Watchlist titles leaving your services within two weeks.
+  const leaving = useAsync(async () => {
+    const r = await leavingSoon();
+    return r.items.filter((i) => daysLeft(i.leavesAt) <= 14);
+  }, [], ['user', 'subscriptions', 'keys', 'restore']);
+  const hasSA = useAsync(() => streamingAvailability.hasKey(), [], ['keys']);
   const people = useAsync(getPeople, [], ['profile', 'restore']);
   const topics = ['settings', 'subscriptions', 'user', 'profile', 'restore', 'keys'] as const;
   // Instant Home: show the last Home for this choice right away, then swap in the fresh one when it's ready.
@@ -155,6 +163,25 @@ export default function Home() {
         </Pressable>
       ) : null}
 
+      {leaving.data?.length ? (
+        <Pressable onPress={() => router.push('/leaving')} accessibilityRole="button">
+          <Card style={{ marginHorizontal: S.pad, marginBottom: 16, borderColor: C.warn }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Ionicons name="time" size={22} color={C.warn} />
+              <Text style={[T.h3, { flex: 1, marginLeft: 10 }]}>Leaving soon from your watchlist</Text>
+              <Ionicons name="chevron-forward" size={20} color={C.muted} />
+            </View>
+            <Text style={[T.small, { marginTop: 6 }]}>
+              {leaving.data
+                .slice(0, 3)
+                .map((i) => `${i.title} (${leavingLabel(i).replace(/^Leaves /, '')})`)
+                .join(' · ')}
+              {leaving.data.length > 3 ? ` · and ${leaving.data.length - 3} more` : ''}
+            </Text>
+          </Card>
+        </Pressable>
+      ) : null}
+
       {/* Primary discovery actions */}
       <View style={{ marginHorizontal: S.pad, marginBottom: 16, gap: 10 }}>
         <Pressable
@@ -195,6 +222,20 @@ export default function Home() {
             <Ionicons name="chevron-forward" size={20} color={C.muted} />
           </Pressable>
         ) : null}
+        {people.data?.length ? (
+          <Pressable
+            onPress={() => router.push('/stats')}
+            accessibilityRole="button"
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', backgroundColor: C.surface, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF1A', opacity: pressed ? 0.8 : 1 })}
+          >
+            <Ionicons name="stats-chart-outline" size={22} color={C.accent} />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={{ color: C.text, fontSize: 15.5, fontWeight: '700' }}>Family stats</Text>
+              <Text style={T.small}>What everyone watched, and where you agree</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={C.muted} />
+          </Pressable>
+        ) : null}
       </View>
       <WhoChips people={people.data ?? []} value={who} onChange={setWho} style={{ marginHorizontal: S.pad, marginBottom: 10 }} />
       <SeenSegment value={seen} onChange={setSeen} style={{ marginHorizontal: S.pad, marginBottom: 18 }} />
@@ -213,7 +254,7 @@ export default function Home() {
         />
       )}
       <Text style={[T.small, { textAlign: 'center', marginTop: 8, paddingHorizontal: S.pad }]}>
-        Data: TMDB · Streaming availability: JustWatch{ctx?.hasOmdb ? ' · IMDb ratings via OMDb' : ''}
+        Data: TMDB · Streaming availability: JustWatch{hasSA.data ? ', checked with Streaming Availability' : ''}{ctx?.hasOmdb ? ' · IMDb ratings via OMDb' : ''}
       </Text>
     </ScrollView>
   );

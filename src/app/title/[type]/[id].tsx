@@ -14,13 +14,19 @@ import { isSeen } from '@/lib/seen';
 import { featureLabel, languageName } from '@/lib/recommend/features';
 import { WEIGHT_LABELS, type ScoreWeights } from '@/lib/recommend/score';
 import { streamingAvailability, tmdb } from '@/lib/services';
-import type { MediaType } from '@/lib/types';
+import type { AvailabilitySummary, MediaType } from '@/lib/types';
 import { AvailabilityPanel } from '@/ui/AvailabilityPanel';
 import { Card, ErrorBox, Loading, ProviderBadge, ScoreBadge, SectionTitle, TitleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { addToPollWithFeedback, useInHousehold } from '@/ui/pollActions';
 import { TrailerPlayer, orderVideos } from '@/ui/TrailerPlayer';
+import { leavingFromOffers, leavingLabel } from '@/lib/leavingSoon';
 import { C, S, T } from '@/ui/theme';
+
+const leavingNote = (s: AvailabilitySummary | null | undefined) => {
+  const l = s ? leavingFromOffers(s.offers) : null;
+  return l ? leavingLabel(l) : null;
+};
 
 export default function TitleScreen() {
   const params = useLocalSearchParams<{ type: string; id: string }>();
@@ -193,7 +199,7 @@ export default function TitleScreen() {
 
       <SectionTitle style={{ paddingHorizontal: S.pad }}>Where to watch</SectionTitle>
       <View style={{ paddingHorizontal: S.pad }}>
-        <AvailabilityPanel summary={b.availability} title={d.title} secondaryError={b.secondaryError} hasSecondaryKey={q.data.hasSA} />
+        <AvailabilityPanel summary={b.availability} title={d.title} secondaryError={b.secondaryError} hasSecondaryKey={q.data.hasSA} leaving={leavingNote(b.secondary)} />
       </View>
 
       {/* Ratings */}

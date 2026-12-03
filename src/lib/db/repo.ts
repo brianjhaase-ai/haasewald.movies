@@ -400,6 +400,7 @@ export interface PersonRating {
   rating: number | null;
   thumb: -1 | 0 | 1;
   watched?: boolean;
+  watchedAt?: string | null;
 }
 
 export async function getPeople(): Promise<Person[]> {
@@ -431,10 +432,10 @@ export async function removePerson(id: number): Promise<void> {
 
 export async function getPersonRatings(): Promise<PersonRating[]> {
   const db = await getDb();
-  const rows = await db.getAllAsync<{ person_id: number; media_type: MediaType; tmdb_id: number; title: string; rating: number | null; thumb: number; watched: number }>(
-    'SELECT person_id, media_type, tmdb_id, title, rating, thumb, watched FROM person_ratings',
+  const rows = await db.getAllAsync<{ person_id: number; media_type: MediaType; tmdb_id: number; title: string; rating: number | null; thumb: number; watched: number; watched_at: string | null }>(
+    'SELECT person_id, media_type, tmdb_id, title, rating, thumb, watched, watched_at FROM person_ratings',
   );
-  return rows.map((r) => ({ personId: r.person_id, mediaType: r.media_type, id: r.tmdb_id, title: r.title, rating: r.rating, thumb: (r.thumb as -1 | 0 | 1) ?? 0, watched: !!r.watched }));
+  return rows.map((r) => ({ personId: r.person_id, mediaType: r.media_type, id: r.tmdb_id, title: r.title, rating: r.rating, thumb: (r.thumb as -1 | 0 | 1) ?? 0, watched: !!r.watched, watchedAt: r.watched_at }));
 }
 
 /** Save (or clear, when both are empty) another household member's opinion of a title. */
@@ -486,7 +487,7 @@ export async function applyRemoteMembers(members: { uid: string; name: string; i
       await db.runAsync('DELETE FROM person_ratings WHERE person_id = ?', pid);
       for (const it of m.items) {
         await db.runAsync(
-          'INSERT OR REPLACE INTO person_ratings (person_id, media_type, tmdb_id, title, rating, thumb, watched, updated_at) VALUES (?,?,?,?,?,?,?,?)',
+          'INSERT OR REPLACE INTO person_ratings (person_id, media_type, tmdb_id, title, rating, thumb, watched, updated_at, watched_at) VALUES (?,?,?,?,?,?,?,?,?)',
           pid,
           it.mediaType,
           it.id,
@@ -495,6 +496,7 @@ export async function applyRemoteMembers(members: { uid: string; name: string; i
           it.thumb,
           it.watched ? 1 : 0,
           now,
+          it.watched ? (it.watchedAt ?? null) : null,
         );
       }
     }

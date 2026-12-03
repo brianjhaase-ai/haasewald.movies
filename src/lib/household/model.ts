@@ -75,10 +75,14 @@ export interface SharedItem {
   notInterested?: boolean;
   /** Taste tags like "great-acting" (only used to restore your own data after a reinstall). */
   tags?: string[];
+  /** When it was marked seen (for Family stats). */
+  watchedAt?: string;
 }
 
+const DAY_MS = 86_400_000;
+
 /**
- * Compact form: [m|t, id, title, rating, thumb, watched, notInterested?, tags?]. Older apps ignore
+ * Compact form: [m|t, id, title, rating, thumb, watched, notInterested?, tags?, watchedDay?]. Older apps ignore
  * fields past the 6th and rows that aren't m/t, which is how your streaming services ride along
  * (one 's' row) so a reinstall can bring them back. Private notes are never included.
  */
@@ -99,8 +103,11 @@ export function encodeSnapshot(users: UserTitle[], services: SharedService[] = [
     const tags = (u.tags ?? []).filter((t) => typeof t === 'string').slice(0, 12);
     if (u.rating == null && thumb === 0 && !watched && !ni) continue;
     const row: Row = [u.mediaType === 'tv' ? 't' : 'm', u.id, (u.title ?? '').slice(0, 120), u.rating ?? null, thumb, watched ? 1 : 0];
-    if (ni || tags.length) row.push(ni ? 1 : 0);
-    if (tags.length) row.push(tags);
+    const watchedDay = watched && u.watchedAt ? Math.floor(Date.parse(u.watchedAt) / DAY_MS) : NaN;
+    const hasDay = Number.isFinite(watchedDay) && watchedDay > 0;
+    if (ni || tags.length || hasDay) row.push(ni ? 1 : 0);
+    if (tags.length || hasDay) row.push(tags);
+    if (hasDay) row.push(watchedDay);
     rows.push(row);
   }
   if (services.length) rows.push(['s', 0, '', null, 0, 0, 0, services.slice(0, 60).map((x) => [x.providerId, x.name.slice(0, 60), x.isChannel ? 1 : 0] as [number, string, number])]);
@@ -142,6 +149,7 @@ export function decodeSnapshot(s: unknown): SharedItem[] {
       const tags = (r[7] as unknown[]).filter((t): t is string => typeof t === 'string' && t.length <= 40).slice(0, 12);
       if (tags.length) item.tags = tags;
     }
+    if (item.watched && Number.isInteger(r[8]) && (r[8] as number) > 0) item.watchedAt = new Date((r[8] as number) * DAY_MS).toISOString();
     out.push(item);
   }
   return out;

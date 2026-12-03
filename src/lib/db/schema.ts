@@ -69,6 +69,10 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE people ADD COLUMN remote_uid TEXT;
   ALTER TABLE person_ratings ADD COLUMN watched INTEGER NOT NULL DEFAULT 0;
   `,
+  // v5: when another household member marked a title seen (Family stats)
+  `
+  ALTER TABLE person_ratings ADD COLUMN watched_at TEXT;
+  `,
 ];
 
 /** Tables that hold personal data (exported in backups). Caches are excluded. */

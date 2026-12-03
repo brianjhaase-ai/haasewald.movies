@@ -85,6 +85,8 @@ export interface ProviderOffer {
   /** Optional direct deep link (only from sources that provide one). */
   link?: string | null;
   price?: string | null;
+  /** When it leaves this service (unix seconds), if the source says so. */
+  expiresOn?: number | null;
 }
 
 export interface RawAvailability {
