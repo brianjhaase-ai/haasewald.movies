@@ -170,6 +170,15 @@ export function visibleMembers(all: Record<string, RemoteMemberLike>, myUid: str
   return [...newest.values()];
 }
 
+const STALE_MS = 14 * 24 * 3600_000;
+
+/** Entries under your name left by an earlier install of the app (not updated for two weeks). */
+export function staleSelfEntries(all: Record<string, RemoteMemberLike>, myUid: string, myName: string, now: number): string[] {
+  return Object.entries(all)
+    .filter(([id, m]) => id !== myUid && !!m && sameName(m.name, myName) && now - (m.t ?? 0) > STALE_MS)
+    .map(([id]) => id);
+}
+
 /** Your own data from an earlier install, found under your name in the household (newest entry). */
 export function previousSelf(all: Record<string, RemoteMemberLike>, myUid: string, myName: string): { items: SharedItem[]; services: SharedService[] } {
   let best: RemoteMemberLike | null = null;

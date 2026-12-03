@@ -8,6 +8,7 @@ import { AI_MODELS, getSettings, getSubscriptions, updateSettings } from '@/lib/
 import { clearCache } from '@/lib/db';
 import { displayServiceName } from '@/lib/providers';
 import { getSecret } from '@/lib/secrets';
+import { currentVersion } from '@/lib/updatesIo';
 import { Card, Chip, SectionTitle, ToggleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
@@ -92,6 +93,7 @@ export default function Settings() {
         }
       />
       <Item icon="information-circle-outline" title="About & Data Sources" sub="Attribution, limitations, privacy" onPress={() => router.push('/settings/about')} />
+      <Text style={[T.small, { textAlign: 'center', marginTop: 12 }]}>Family Feature version {currentVersion()}</Text>
     </ScrollView>
   );
 }

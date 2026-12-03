@@ -3,9 +3,10 @@ import { DarkTheme, Stack, ThemeProvider, router, useRootNavigationState } from 
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { runAutoBackup } from '@/lib/backupIo';
 import { getDb, pruneCache } from '@/lib/db';
 import { getSettings } from '@/lib/db/repo';
 import { backfillFeatures } from '@/lib/engine';
@@ -56,6 +57,10 @@ export default function RootLayout() {
           backfillFeatures().catch(() => {});
           startHouseholdAutoSync();
           publishDefaultKeys().catch(() => {});
+          runAutoBackup().catch(() => {});
+          AppState.addEventListener('change', (st) => {
+            if (st === 'active') runAutoBackup().catch(() => {});
+          });
         }
       } catch (e) {
         setFatal((e as Error).message);

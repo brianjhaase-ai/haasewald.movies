@@ -23,6 +23,8 @@ export interface AppSettings {
   quickrateHidden: string[];
   /** Household this phone left while offline; its entry is removed on the next connection. */
   pendingLeave: string | null;
+  /** Folder you chose for the automatic daily backup (Android content:// address), and its status. */
+  autoBackup: { dir: string; dirName: string; last: string | null; error: string | null } | null;
 }
 
 export interface HouseholdSettings {
@@ -32,6 +34,8 @@ export interface HouseholdSettings {
   knownWatchlist: string[];
   lastSync?: string | null;
   lastError?: string | null;
+  /** Who put each shared watchlist item there (wlKey → name). */
+  watchlistBy?: Record<string, string>;
 }
 
 export const AI_MODELS = [
@@ -51,6 +55,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   household: null,
   quickrateHidden: [],
   pendingLeave: null,
+  autoBackup: null,
 };
 
 let settingsCache: AppSettings | null = null;
@@ -74,7 +79,7 @@ export async function getSettings(): Promise<AppSettings> {
   return s;
 }
 
-const QUIET_KEYS = new Set(['household', 'pendingLeave', 'quickrateHidden']);
+const QUIET_KEYS = new Set(['household', 'pendingLeave', 'quickrateHidden', 'autoBackup']);
 
 export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
   const db = await getDb();

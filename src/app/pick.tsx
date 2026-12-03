@@ -6,11 +6,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { imageUrl } from '@/lib/api/tmdb';
-import { upsertUserTitle } from '@/lib/db/repo';
-import { loadCtx, rememberFeatures, runSearch, setSeen, sortResults, type ScoredTitle } from '@/lib/engine';
+import { getPeople, upsertUserTitle } from '@/lib/db/repo';
+import { diversify, loadCtx, othersSaw, profileFor, rememberFeatures, runSearch, setSeen, sortResults, type ForWhom, type ScoredTitle } from '@/lib/engine';
 import type { MediaType } from '@/lib/types';
 import { Chip, Empty, ErrorBox, Loading, ProviderBadge, ScoreBadge, openTitle } from '@/ui/components';
+import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
+import { WhoChips } from '@/ui/WhoChips';
 
 /**
  * Quick pick: one title at a time from your best unseen matches on your services.
@@ -21,6 +23,8 @@ export default function Pick() {
   const { width } = useWindowDimensions();
   const [mt, setMt] = useState<MediaType>('movie');
   const [short, setShort] = useState(false);
+  const [who, setWho] = useState<ForWhom>('me');
+  const people = useAsync(getPeople, [], ['profile', 'restore']);
   const [index, setIndex] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
   const [askWhy, setAskWhy] = useState(false);
@@ -52,11 +56,13 @@ export default function Pick() {
       for (let tries = 0; tries < 8 && got.length < 10; tries++) {
         const r = await runSearch(
           { mediaType: mt, watched: 'unwatched', sort: 'personal', ...PICK_TIERS[st.tier], runtimeMax: short && mt === 'movie' ? 120 : undefined },
-          { pages: 3, startPage: st.page },
+          { pages: 3, startPage: st.page, profile: profileFor(ctx, who) },
         );
         if (gen !== cur.current.gen) return;
-        for (const x of sortResults(r.results)) {
+        for (const x of diversify(sortResults(r.results), 3)) {
           const u = ctx.users.get(x.key);
+          // Watching together: skip anything one of the others has already seen.
+          if (othersSaw(ctx, who, x.key)) continue;
           if (st.shown.has(x.key) || u?.watchlist || u?.notInterested || (u?.skipped && !st.allowSkipped)) continue;
           st.shown.add(x.key);
           got.push(x);
@@ -92,7 +98,7 @@ export default function Pick() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetching data when the filters change
     void loadMore(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mt, short]);
+  }, [mt, short, JSON.stringify(who)]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetching the next batch
     if (!done && !error && list.length > 0 && index >= list.length - 4) void loadMore();
@@ -143,6 +149,7 @@ export default function Pick() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: S.pad, paddingBottom: 40 }}>
+      <WhoChips people={people.data ?? []} value={who} onChange={setWho} style={{ marginBottom: 10 }} />
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         <Chip label="Movies" selected={mt === 'movie'} onPress={() => { setMt('movie'); setIndex(0); }} />
         <Chip label="TV shows" selected={mt === 'tv'} onPress={() => { setMt('tv'); setIndex(0); }} />

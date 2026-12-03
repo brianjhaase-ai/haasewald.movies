@@ -20,7 +20,7 @@ import { displayServiceName } from './providers';
 import { familyRating } from './household/model';
 import { isSeen } from './seen';
 import { extractFeatures, type FeatureVec } from './recommend/features';
-import { buildProfile, combineProfiles, type Profile } from './recommend/profile';
+import { buildProfile, combineMany, type Profile } from './recommend/profile';
 import { explain, scoreCandidate, type Candidate, type ScoreBreakdown, type ScoreWeights } from './recommend/score';
 import { monetizationFor, toDiscoverParams, type SearchCriteria } from './search/criteria';
 import type { Intent } from './search/intent';
@@ -60,8 +60,56 @@ export interface Ctx {
   personRatings: Map<string, PersonRating[]>;
 }
 
-/** Whose taste to use: 'me', a household member's id, or 'both' (you + partnerOf). */
-export type ForWhom = 'me' | 'both' | number;
+/**
+ * Whose taste to use: 'me', a household member's id, 'both' (you + partnerOf), or any group
+ * ("who's watching": you and/or several people).
+ */
+export type ForWhom = 'me' | 'both' | number | { me: boolean; ids: number[] };
+
+/** The people a ForWhom covers. */
+export function whoIs(ctx: Pick<Ctx, 'people'>, who: ForWhom): { me: boolean; ids: number[] } {
+  if (who === 'me') return { me: true, ids: [] };
+  if (who === 'both') {
+    const p = partnerOf(ctx);
+    return { me: true, ids: p ? [p.id] : [] };
+  }
+  if (typeof who === 'number') return { me: false, ids: [who] };
+  const ids = who.ids.filter((id) => ctx.people.some((p) => p.id === id));
+  return { me: who.me || !ids.length, ids };
+}
+
+/** A short name for a group, e.g. "You and Jen", "Jen and Sam". */
+export function whoLabel(ctx: Pick<Ctx, 'people'>, who: ForWhom): string {
+  const w = whoIs(ctx, who);
+  const names = [...(w.me ? ['You'] : []), ...w.ids.map((id) => ctx.people.find((p) => p.id === id)?.name ?? 'Someone')];
+  return names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** True if any of the other people in the group has seen (or rated) this title. */
+export function othersSaw(ctx: Ctx, who: ForWhom, key: string): boolean {
+  const ids = whoIs(ctx, who).ids;
+  if (!ids.length) return false;
+  return !!ctx.personRatings.get(key)?.some((r) => ids.includes(r.personId));
+}
+
+/**
+ * Keep a list from being all one genre: no more than `cap` titles in a row of picks share a
+ * main genre; the rest move further down (nothing is dropped).
+ */
+export function diversify(items: ScoredTitle[], cap = 4): ScoredTitle[] {
+  const counts = new Map<number, number>();
+  const first: ScoredTitle[] = [];
+  const later: ScoredTitle[] = [];
+  for (const t of items) {
+    const g = t.detail.genreIds?.[0] ?? -1;
+    const n = counts.get(g) ?? 0;
+    if (n < cap) {
+      counts.set(g, n + 1);
+      first.push(t);
+    } else later.push(t);
+  }
+  return [...first, ...later];
+}
 
 /** Who "Both of us" means: someone on their own phone (household) first, else the first person added. */
 export function partnerOf(ctx: Pick<Ctx, 'people'>) {
@@ -70,12 +118,9 @@ export function partnerOf(ctx: Pick<Ctx, 'people'>) {
 
 export function profileFor(ctx: Ctx, who: ForWhom = 'me'): Profile {
   if (who === 'me') return ctx.profile;
-  if (who === 'both') {
-    const partner = partnerOf(ctx);
-    const other = partner && ctx.personProfiles.get(partner.id);
-    return other ? combineProfiles(ctx.profile, other) : ctx.profile;
-  }
-  return ctx.personProfiles.get(who) ?? ctx.profile;
+  const w = whoIs(ctx, who);
+  const profiles = [...(w.me ? [ctx.profile] : []), ...w.ids.map((id) => ctx.personProfiles.get(id)).filter((p): p is Profile => !!p)];
+  return profiles.length ? combineMany(profiles) : ctx.profile;
 }
 
 export const keyOf = (t: { mediaType: MediaType; id: number }) => `${t.mediaType}:${t.id}`;
@@ -619,7 +664,6 @@ export interface HomeRow {
 export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatched', who: ForWhom = 'me'): Promise<{ rows: HomeRow[]; notes: string[] }> {
   const ctx = await loadCtx();
   const profile = profileFor(ctx, who);
-  const partnerId = who === 'both' ? partnerOf(ctx)?.id : typeof who === 'number' ? who : undefined;
   const mt: MediaType = ctx.settings.defaultMediaType === 'tv' ? 'tv' : 'movie';
   const other: MediaType = mt === 'movie' ? 'tv' : 'movie';
   const base: SearchCriteria = { mediaType: mt, watched: seen, sort: 'personal' };
@@ -627,18 +671,21 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
   // All rows load in parallel; they are shown in this fixed order.
   const tasks: Promise<HomeRow | null>[] = [];
   // When picking for someone else (or both of you), also leave out what they've already seen.
-  const partnerSaw = (t: ScoredTitle) => partnerId != null && !!ctx.personRatings.get(t.key)?.some((r) => r.personId === partnerId);
+  const partnerSaw = (t: ScoredTitle) => othersSaw(ctx, who, t.key);
+  const forOthers = whoIs(ctx, who).ids.length > 0;
   const safe = async (fn: () => Promise<HomeRow | null>): Promise<HomeRow | null> => {
     try {
       const r = await fn();
-      if (r && seen === 'unwatched' && partnerId != null) r.items = r.items.filter((t) => !partnerSaw(t));
+      if (r && seen === 'unwatched' && forOthers) r.items = r.items.filter((t) => !partnerSaw(t));
       return r && r.items.length ? r : null;
     } catch (e) {
       if (e instanceof ApiError && e.kind === 'auth') throw e;
-      notes.push((e as Error).message);
+      if (e instanceof ApiError && e.kind === 'network') offline = e;
+      else notes.push((e as Error).message);
       return null;
     }
   };
+  let offline: ApiError | null = null;
 
   // Shows you've started but not finished (episode tracking), most recently watched first.
   if (who === 'me') {
@@ -670,7 +717,7 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
       pool = pool.concat(recs.results);
     }
     const unique = [...new Map(pool.map((t) => [t.key, t])).values()];
-    return { id: 'recommended', title: who === 'me' ? 'Recommended for You' : who === 'both' ? 'Recommended for Both of You' : `Recommended for ${ctx.people.find((p) => p.id === who)?.name ?? 'Them'}`, subtitle: profile.feedbackCount ? undefined : 'Rate titles to personalize', items: sortResults(unique).slice(0, 20) };
+    return { id: 'recommended', title: who === 'me' ? 'Recommended for You' : `Recommended for ${whoLabel(ctx, who)}`, subtitle: profile.feedbackCount ? undefined : 'Rate titles to personalize', items: diversify(sortResults(unique)).slice(0, 20) };
   }));
 
   const seed = profile.liked[0];
@@ -749,6 +796,9 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
   }));
 
   const rows = (await Promise.all(tasks)).filter((r): r is HomeRow => !!r);
+  // Nothing at all because there's no connection: say so plainly instead of an empty Home.
+  if (!rows.length && offline) throw new ApiError('Can’t reach the movie database. Check your Wi-Fi or mobile data, then pull down to try again.', 'TMDB', undefined, 'network');
+  if (offline) notes.push('Some rows couldn’t load (no connection). Pull down to try again.');
   return { rows, notes };
 }
 

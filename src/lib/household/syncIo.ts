@@ -8,7 +8,7 @@ import { AppState } from 'react-native';
 import { applyRemoteMembers, getAllUserTitles, getSettings, getSubscriptions, removeRemotePeople, setSubscribed, updateSettings, upsertUserTitle, type HouseholdSettings } from '../db/repo';
 import { emitChange, onChange } from '../events';
 import { fb, firebaseConfig, myUid, type FirebaseConfig } from './firebase';
-import { decodeSnapshot, encodeSnapshot, newHouseholdCode, parseRemoteWatchlist, planWatchlistMerge, previousSelf, remoteWatchItem, visibleMembers, wlKey, type SharedItem, type SharedService } from './model';
+import { decodeSnapshot, encodeSnapshot, newHouseholdCode, parseRemoteWatchlist, planWatchlistMerge, previousSelf, remoteWatchItem, staleSelfEntries, visibleMembers, wlKey, type SharedItem, type SharedService } from './model';
 
 interface RemoteMember {
   name?: string;
@@ -171,6 +171,11 @@ async function doSync(): Promise<void> {
     applying = true;
     // Other members' ratings and seen marks.
     const others = visibleMembers(remote.m ?? {}, uid, hh.myName);
+    // Tidy up: your own old entries from a previous install (same name, not updated for two weeks).
+    // Your data was already restored from them when you rejoined.
+    for (const id of staleSelfEntries(remote.m ?? {}, uid, hh.myName, Date.now())) {
+      await fb.del(cfg, `${base(hh.code)}/m/${id}`).catch(() => {}); // needs the updated database rules
+    }
     // Rewriting everyone's ratings is only needed when someone's data actually changed.
     const stamp = `${hh.code}|${others.map(([id, m]) => `${id}:${m?.name}:${m?.t}`).sort().join(',')}`;
     let changed = false;
@@ -198,7 +203,10 @@ async function doSync(): Promise<void> {
     }
     for (const k of plan.deleteRemote) await fb.del(cfg, `${base(hh.code)}/wl/${k}`);
 
-    await save({ knownWatchlist: plan.known, lastSync: new Date().toISOString(), lastError: null });
+    const watchlistBy: Record<string, string> = {};
+    for (const [k, it] of remoteWl) if (it.by) watchlistBy[k] = it.by;
+    for (const k of plan.pushRemote) watchlistBy[k] = hh.myName;
+    await save({ watchlistBy, knownWatchlist: plan.known, lastSync: new Date().toISOString(), lastError: null });
     // Only tell the screens to refresh when the others' data or the watchlist actually changed.
     if (changed) emitChange('profile');
     if (plan.addLocal.length || plan.removeLocal.length) emitChange('user');

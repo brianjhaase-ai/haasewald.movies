@@ -1,3 +1,15 @@
+Version 0.1.18: watching together
+
+- Who's watching? On Home and in Pick for me, tap any mix of people (you, your wife, others) to get picks you'd all like. Anything one of you dislikes or has seen is left out.
+- Long-press any poster on Home to see why it was picked, or to mark it Not for me or add it to the Watchlist.
+- More variety: recommendations no longer fill up with one genre.
+- Watchlist shows who added each title and who in the family has already seen it.
+- Automatic daily backup (Profile → Backup & Restore): saves a backup file to a folder you choose, like Download, once a day. It survives uninstalling.
+- Reinstalling now also brings back your taste tags and streaming services when you rejoin your household. Old leftover entries are cleaned up.
+- Clear message when there's no internet, instead of an empty Home.
+- The version number is shown at the bottom of the Profile tab.
+- Faster: Home no longer rebuilds every two minutes, and movie details load from memory.
+
 Version 0.1.17: invites that just work
 
 - Invite link is now a normal web link that opens in any messaging app. It installs the app (or opens it) and fills in the household code automatically.

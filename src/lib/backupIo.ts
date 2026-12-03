@@ -1,20 +1,23 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { checkBackupVersion, exportData, importData, validateBackup } from './backup';
 import { getDb } from './db';
-import { invalidateSettingsCache } from './db/repo';
+import { getSettings, invalidateSettingsCache, updateSettings } from './db/repo';
 import { MIGRATIONS } from './db/schema';
 import { emitChange } from './events';
 
-export async function exportBackupAndShare(): Promise<string> {
+async function backupJson(): Promise<string> {
   const db = await getDb();
-  const data = await exportData(db as never, MIGRATIONS.length);
+  return JSON.stringify(await exportData(db as never, MIGRATIONS.length), null, 1);
+}
+
+export async function exportBackupAndShare(): Promise<string> {
   const name = `family-feature-backup-${new Date().toISOString().slice(0, 10)}.json`;
   const file = new File(Paths.cache, name);
   if (file.exists) file.delete();
   file.create();
-  await file.write(JSON.stringify(data, null, 1));
+  await file.write(await backupJson());
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Save your backup' });
   }
@@ -39,4 +42,56 @@ export async function pickAndRestore(mode: 'replace' | 'merge'): Promise<Record<
   invalidateSettingsCache();
   emitChange('restore');
   return counts;
+}
+
+// ---------------- Automatic daily backup ----------------
+
+const AUTO_PREFIX = 'family-feature-auto-backup-';
+const KEEP = 3;
+const DAY_MS = 24 * 3600_000;
+
+/** Ask which folder to keep the daily backup in (e.g. Download), then back up right away. */
+export async function chooseAutoBackupFolder(): Promise<void> {
+  const dir = await Directory.pickDirectoryAsync();
+  await updateSettings({ autoBackup: { dir: dir.uri, dirName: dir.name || 'the folder you chose', last: null, error: null } });
+  await runAutoBackup(true);
+}
+
+export async function turnOffAutoBackup(): Promise<void> {
+  await updateSettings({ autoBackup: null });
+}
+
+/**
+ * Write the backup file into the chosen folder (replacing yesterday's), at most once a day unless
+ * forced. The folder is outside the app, so the file survives uninstalling.
+ */
+export async function runAutoBackup(force = false): Promise<void> {
+  const ab = (await getSettings()).autoBackup;
+  if (!ab) return;
+  if (!force && ab.last && Date.now() - Date.parse(ab.last) < DAY_MS) return;
+  try {
+    // A new dated file each time (overwriting files in a picked folder isn't reliable on Android),
+    // then only the newest few are kept.
+    const dir = new Directory(ab.dir);
+    const name = `${AUTO_PREFIX}${new Date().toISOString().slice(0, 10)}.json`;
+    const today = dir.list().find((f): f is File => f instanceof File && f.name === name);
+    if (today) today.delete();
+    const file = dir.createFile(name, 'application/json');
+    await file.write(await backupJson());
+    const old = dir
+      .list()
+      .filter((f): f is File => f instanceof File && f.name.startsWith(AUTO_PREFIX))
+      .sort((a, b) => b.name.localeCompare(a.name))
+      .slice(KEEP);
+    for (const f of old) {
+      try {
+        f.delete();
+      } catch {
+        // leave it
+      }
+    }
+    await updateSettings({ autoBackup: { ...ab, last: new Date().toISOString(), error: null } });
+  } catch (e) {
+    await updateSettings({ autoBackup: { ...ab, error: `Couldn’t write the backup (${(e as Error).message}). Choose the folder again.` } });
+  }
 }

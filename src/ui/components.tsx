@@ -7,7 +7,8 @@ import { Text } from './Text';
 import { CLASS_SHORT } from '@/lib/availability';
 import { ApiError } from '@/lib/cache';
 import { imageUrl } from '@/lib/api/tmdb';
-import { setSeen, type ScoredTitle } from '@/lib/engine';
+import { upsertUserTitle } from '@/lib/db/repo';
+import { rememberFeatures, setSeen, type ScoredTitle } from '@/lib/engine';
 import { isSeen } from '@/lib/seen';
 import type { AvailabilityClass, MediaType } from '@/lib/types';
 import { AVAIL_COLOR, C, S, T } from './theme';
@@ -16,6 +17,24 @@ export type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 export function openTitle(mediaType: MediaType, id: number) {
   router.push({ pathname: '/title/[type]/[id]', params: { type: mediaType, id: String(id) } });
+}
+
+/**
+ * Long-press on a poster: why it was suggested, plus quick "Not for me" (teaches your taste and hides
+ * it) and "Add to Watchlist".
+ */
+export function titleMenu(t: ScoredTitle) {
+  const d = t.detail;
+  const why = t.explanation.slice(0, 3).map((x) => `• ${x}`).join('\n') || 'It’s well rated and on your services.';
+  const upsert = (patch: Omit<Parameters<typeof upsertUserTitle>[2], 'title'>) =>
+    rememberFeatures(d)
+      .catch(() => {})
+      .then(() => upsertUserTitle(d.mediaType, d.id, { title: d.title, posterPath: d.posterPath, year: d.year, ...patch }));
+  Alert.alert(`Why ${d.title}?`, `${t.breakdown.score}% match\n\n${why}`, [
+    { text: 'Not for me', style: 'destructive', onPress: () => void upsert({ notInterested: true, watchlist: false }) },
+    { text: t.user?.watchlist ? 'Close' : 'Add to Watchlist', onPress: t.user?.watchlist ? undefined : () => void upsert({ watchlist: true }) },
+    { text: 'Open', onPress: () => openTitle(d.mediaType, d.id) },
+  ]);
 }
 
 export function Poster({ path, width, style }: { path?: string | null; width: number; style?: StyleProp<ViewStyle> }) {
@@ -109,7 +128,12 @@ export function ProviderBadge({ t, compact }: { t: ScoredTitle; compact?: boolea
 export function TitleCard({ t, width = 128 }: { t: ScoredTitle; width?: number; showScore?: boolean }) {
   const d = t.detail;
   return (
-    <Pressable onPress={() => openTitle(d.mediaType, d.id)} style={({ pressed }) => [{ width, opacity: pressed ? 0.75 : 1 }]}>
+    <Pressable
+      onPress={() => openTitle(d.mediaType, d.id)}
+      onLongPress={() => titleMenu(t)}
+      accessibilityHint="Long-press for why it was picked, Not for me, or Add to Watchlist"
+      style={({ pressed }) => [{ width, opacity: pressed ? 0.75 : 1 }]}
+    >
       <View>
         <Poster path={d.posterPath} width={width} />
         {isSeen(t.user) && <SeenMark />}

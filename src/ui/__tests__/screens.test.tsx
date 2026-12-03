@@ -394,7 +394,7 @@ describe('key flows', () => {
     expect(again.alreadyHad).toBe(1);
   });
 
-  test('Household: rate as the other person, then Home offers For: Me / name / Both of us', async () => {
+  test('Household: rate as the other person, then Home picks for you and Jen together', async () => {
     (global as any).__repo.people = [{ id: 1, name: 'Jen' }];
     jest.requireActual('@/lib/events').emitChange('restore');
     (global as any).__params = { type: 'movie', id: '1' };
@@ -411,8 +411,9 @@ describe('key flows', () => {
 
     const Home = require('@/app/(tabs)/index').default;
     await render(<Home />);
-    await fireEvent.press(await screen.findByText('Both of us'));
-    await waitFor(() => expect(screen.getByText('Recommended for Both of You')).toBeTruthy());
+    await screen.findByText('Who’s watching?');
+    await fireEvent.press(screen.getAllByText('Jen')[0]);
+    await waitFor(() => expect(screen.getByText('Recommended for You and Jen')).toBeTruthy());
     // Jen has seen the movie Wind River, so it's left out of "both of us" picks.
     const { buildHome } = require('@/lib/engine');
     const both = await buildHome('unwatched', 'both');

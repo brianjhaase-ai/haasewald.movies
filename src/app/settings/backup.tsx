@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Alert, ScrollView } from 'react-native';
 import { Text } from '@/ui/Text';
-import { exportBackupAndShare, pickAndRestore } from '@/lib/backupIo';
+import { chooseAutoBackupFolder, exportBackupAndShare, pickAndRestore, runAutoBackup, turnOffAutoBackup } from '@/lib/backupIo';
+import { getSettings } from '@/lib/db/repo';
+import { useAsync } from '@/ui/hooks';
 import { backfillFeatures } from '@/lib/engine';
 import { Button, Card, SectionTitle } from '@/ui/components';
 import { C, S, T } from '@/ui/theme';
@@ -9,6 +11,19 @@ import { C, S, T } from '@/ui/theme';
 export default function Backup() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const auto = useAsync(async () => (await getSettings()).autoBackup, [], ['household', 'settings', 'restore']);
+  const ab = auto.data ?? null;
+
+  const doAuto = async (fn: () => Promise<void>) => {
+    setBusy('auto');
+    try {
+      await fn();
+    } catch {
+      // Folder picker closed: nothing changes.
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const doExport = async () => {
     setBusy('export');
@@ -54,8 +69,28 @@ export default function Backup() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: S.pad, paddingBottom: 60 }}>
       <Text style={T.body}>
-        Everything personal lives only on this phone. App updates keep it, but uninstalling (or installing an APK signed with a different key) erases it. Export a backup now and then.
+        Everything personal lives only on this phone. App updates keep it, but uninstalling erases it. Turn on the automatic daily backup below so you can always get it back.
       </Text>
+      <SectionTitle>Automatic daily backup</SectionTitle>
+      <Card>
+        <Text style={T.small}>
+          Once a day the app saves a backup file to a folder you choose, like Download. That folder is outside the app, so the backup survives even if the app is uninstalled. The last 3 days are kept.
+        </Text>
+        {ab ? (
+          <>
+            <Text style={[T.body, { marginTop: 10, color: C.text }]}>
+              On · saving to “{ab.dirName}” · last backup {ab.last ? new Date(ab.last).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'not yet'}
+            </Text>
+            {ab.error ? <Text style={[T.small, { color: C.danger, marginTop: 6 }]}>{ab.error}</Text> : null}
+            <Button label="Back up now" icon="save-outline" onPress={() => doAuto(() => runAutoBackup(true))} loading={busy === 'auto'} style={{ marginTop: 12 }} />
+            <Button label="Change folder" kind="secondary" icon="folder-open-outline" onPress={() => doAuto(chooseAutoBackupFolder)} style={{ marginTop: 10 }} />
+            <Button label="Turn off" kind="secondary" icon="close-outline" onPress={() => doAuto(turnOffAutoBackup)} style={{ marginTop: 10 }} />
+          </>
+        ) : (
+          <Button label="Turn on: choose a folder" icon="folder-open-outline" onPress={() => doAuto(chooseAutoBackupFolder)} loading={busy === 'auto'} style={{ marginTop: 12 }} />
+        )}
+        <Text style={[T.small, { marginTop: 10 }]}>To restore, use Merge or Replace below and pick the newest “family-feature-auto-backup” file.</Text>
+      </Card>
       <SectionTitle>Export</SectionTitle>
       <Card>
         <Text style={T.small}>Includes: services, settings, ratings, feedback, notes, watchlist, history, saved searches, profile overrides. Excludes API keys and cached data.</Text>

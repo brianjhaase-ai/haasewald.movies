@@ -8,9 +8,10 @@ import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { imageUrl } from '@/lib/api/tmdb';
 import { getPeople } from '@/lib/db/repo';
-import { buildHome, loadCtx, type ForWhom } from '@/lib/engine';
-import { Button, Card, Chip, ProviderBadge, Empty, ErrorBox, Loading, Notes, ScoreBadge, SeenSegment, TitleRow, openTitle, type SeenMode } from '@/ui/components';
+import { buildHome, loadCtx, whoLabel, type ForWhom } from '@/lib/engine';
+import { Button, Card, ProviderBadge, Empty, ErrorBox, Loading, Notes, ScoreBadge, SeenSegment, TitleRow, openTitle, titleMenu, type SeenMode } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
+import { WhoChips } from '@/ui/WhoChips';
 import { C, S, T } from '@/ui/theme';
 
 export default function Home() {
@@ -23,7 +24,7 @@ export default function Home() {
   const home = useAsync(async () => {
     const [h, ctx] = await Promise.all([buildHome(seen, who), loadCtx()]);
     return { ...h, ctx };
-  }, [seen, who], ['settings', 'subscriptions', 'user', 'profile', 'restore', 'keys']);
+  }, [seen, JSON.stringify(who)], ['settings', 'subscriptions', 'user', 'profile', 'restore', 'keys']);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -41,7 +42,7 @@ export default function Home() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.accent} colors={[C.accent]} progressBackgroundColor={C.card} />}
     >
       {hero ? (
-        <Pressable onPress={() => openTitle(hero.detail.mediaType, hero.detail.id)}>
+        <Pressable onPress={() => openTitle(hero.detail.mediaType, hero.detail.id)} onLongPress={() => titleMenu(hero)}>
           <View style={{ height: Math.min(width * 0.82, 360) }}>
             <Image source={{ uri: imageUrl(hero.detail.backdropPath ?? hero.detail.posterPath, 'w1280') }} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" transition={250} />
             <LinearGradient colors={['#020A2600', '#020A2666', '#020A26EE', C.bg]} locations={[0, 0.45, 0.82, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
@@ -49,7 +50,7 @@ export default function Home() {
               <Wordmark />
             </View>
             <View style={{ position: 'absolute', bottom: 18, left: S.pad, right: S.pad }}>
-              <Text style={[T.label, { color: C.accent }]}>Top pick for you</Text>
+              <Text style={[T.label, { color: C.accent }]}>{who === 'me' || !ctx ? 'Top pick for you' : `Top pick for ${whoLabel(ctx, who)}`}</Text>
               <Text style={[T.display, { marginTop: 6 }]} numberOfLines={2}>
                 {hero.detail.title}
               </Text>
@@ -118,18 +119,9 @@ export default function Home() {
           <Ionicons name="chevron-forward" size={20} color={C.muted} />
         </Pressable>
       </View>
-      {people.data?.length ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: S.pad, marginBottom: 10, flexWrap: 'wrap' }}>
-          <Text style={[T.label, { marginRight: 4 }]}>For</Text>
-          <Chip label="Me" selected={who === 'me'} onPress={() => setWho('me')} />
-          {people.data.map((p) => (
-            <Chip key={p.id} label={p.name} selected={who === p.id} onPress={() => setWho(p.id)} />
-          ))}
-          <Chip label={`Both of us`} icon="people-outline" selected={who === 'both'} onPress={() => setWho('both')} />
-        </View>
-      ) : null}
+      <WhoChips people={people.data ?? []} value={who} onChange={setWho} style={{ marginHorizontal: S.pad, marginBottom: 10 }} />
       <SeenSegment value={seen} onChange={setSeen} style={{ marginHorizontal: S.pad, marginBottom: 18 }} />
-      {home.loading && <Loading label="Finding things you can watch…" />}
+      {home.loading && !home.data && <Loading label="Finding things you can watch…" />}
       {home.error && <ErrorBox error={home.error} onRetry={home.reload} />}
       {home.data && <Notes notes={home.data.notes} />}
       {home.data?.rows.map((r) => (

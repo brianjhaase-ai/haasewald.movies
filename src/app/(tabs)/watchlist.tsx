@@ -5,7 +5,7 @@ import { Pressable, ScrollView, SectionList, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { allowedClasses, isWatchable } from '@/lib/availability';
-import { upsertUserTitle } from '@/lib/db/repo';
+import { getSettings, upsertUserTitle } from '@/lib/db/repo';
 import { enrich, keyOf, loadCtx, type ScoredTitle } from '@/lib/engine';
 import { Chip, Empty, ErrorBox, Loading, TitleListItem } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
@@ -29,8 +29,18 @@ export default function Watchlist() {
     // Keep entries even if the network failed for them.
     const got = new Set(items.map((i) => i.key));
     const missing = wl.filter((u) => !got.has(keyOf(u)));
-    return { items, missing, allowed: allowedClasses(ctx.settings.availability) };
-  }, [], ['user', 'subscriptions', 'settings', 'restore']);
+    // Family: who added each item and who has already seen it.
+    const hh = (await getSettings()).household;
+    const names = new Map(ctx.people.map((p) => [p.id, p.name]));
+    const family = new Map<string, string>();
+    for (const t of items) {
+      const by = hh?.watchlistBy?.[`${t.detail.mediaType === 'tv' ? 't' : 'm'}${t.detail.id}`];
+      const seenBy = (ctx.personRatings.get(t.key) ?? []).filter((r) => r.watched || r.rating != null || r.thumb !== 0).map((r) => names.get(r.personId)).filter(Boolean);
+      const parts = [by && by !== hh?.myName ? `Added by ${by}` : null, seenBy.length ? `Seen by ${seenBy.join(', ')}` : null].filter(Boolean);
+      if (parts.length) family.set(t.key, parts.join(' · '));
+    }
+    return { items, missing, family, allowed: allowedClasses(ctx.settings.availability) };
+  }, [], ['user', 'subscriptions', 'settings', 'restore', 'household']);
 
   const shown = useMemo(() => {
     if (!q.data) return [];
@@ -93,9 +103,12 @@ export default function Watchlist() {
           <TitleListItem
             t={item}
             footer={
-              <View style={{ flexDirection: 'row', gap: 16, marginTop: 8 }}>
+              <View style={{ marginTop: 8 }}>
+              {q.data?.family.get(item.key) ? <Text style={[T.small, { color: C.accent, marginBottom: 6 }]}>{q.data.family.get(item.key)}</Text> : null}
+              <View style={{ flexDirection: 'row', gap: 16 }}>
                 <Action icon="star-outline" label="Rate it" onPress={() => router.push({ pathname: '/feedback/[type]/[id]', params: { type: item.detail.mediaType, id: String(item.detail.id) } })} />
                 <Action icon="trash-outline" label="Remove" onPress={() => upsertUserTitle(item.detail.mediaType, item.detail.id, { title: item.detail.title, watchlist: false })} />
+              </View>
               </View>
             }
           />

@@ -1,4 +1,4 @@
-import { CODE_ALPHABET, codeFromClipboard, decodeServices, previousSelf, visibleMembers, decodeSnapshot, encodeSnapshot, familyRating, formatCode, joinLink, newHouseholdCode, parseCode, parseRemoteWatchlist, planWatchlistMerge, type SharedWatchItem } from '../household/model';
+import { CODE_ALPHABET, codeFromClipboard, staleSelfEntries, decodeServices, previousSelf, visibleMembers, decodeSnapshot, encodeSnapshot, familyRating, formatCode, joinLink, newHouseholdCode, parseCode, parseRemoteWatchlist, planWatchlistMerge, type SharedWatchItem } from '../household/model';
 import type { UserTitle } from '../types';
 
 const bytes = (seed: number) => (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + seed * 11) % 256);
@@ -112,5 +112,16 @@ describe('reinstall safety', () => {
     expect(s).not.toContain('secret');
     expect(decodeSnapshot(s)).toEqual([{ mediaType: 'movie', id: 8, title: 'Y', rating: 7, thumb: 0, watched: false, tags: ['great-acting'] }]);
     expect(decodeServices(s)).toEqual([{ providerId: 8, name: 'Netflix', isChannel: false }]);
+  });
+  test('only your own old entries that stopped updating are cleaned up', () => {
+    const now = 100 * 24 * 3600_000;
+    const day = 24 * 3600_000;
+    const m = {
+      me: { name: 'Brian', t: now },
+      oldMe: { name: 'brian', t: now - 30 * day },
+      recentOther: { name: 'Brian', t: now - 2 * day },
+      jen: { name: 'Jen', t: now - 60 * day },
+    };
+    expect(staleSelfEntries(m, 'me', 'Brian', now)).toEqual(['oldMe']);
   });
 });
