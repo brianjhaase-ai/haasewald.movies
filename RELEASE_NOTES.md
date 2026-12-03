@@ -1,3 +1,11 @@
+Version 0.1.27: more reasons, English only, newer phone AI
+
+- The phone's built-in AI uses Google's newest library (October 2026). The older one failed on a Pixel 11 with "NullPointerException". If it still fails, the AI Assistant card shows where.
+- New setting in Profile › Home & search defaults: Languages, All languages or English only. With English only, Home, Quick pick, Ask and Search suggest only titles made in English (a language you pick in Search filters, a title you type, and your own lists still show everything).
+- "Not for me" asks what puts you off, with 28 reasons in three groups (too much of…, not my kind of thing, it looks…), and you can pick several. It works the same on the title page and in Quick pick.
+- Rating a title has many more reasons: 14 things you liked, 18 things you didn't, and 26 ways to describe it (scary, sad, sex/nudity, swearing, superheroes, subtitles, made for kids, and more).
+- The app spots more of these on titles you haven't seen (horror, animation, superheroes, foreign language, older films…), so your reasons change what it suggests.
+
 Version 0.1.26: phone AI check
 
 - Profile › AI Assistant now shows what the phone says about its built-in AI (its answer, the reason, the AICore version and the phone model), with a Try again button, whenever the phone's AI isn't ready.

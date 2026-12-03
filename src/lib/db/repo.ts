@@ -16,6 +16,8 @@ export interface AppSettings {
   aiEnabled: boolean;
   defaultMediaType: MediaType | 'both';
   hideWatched: boolean;
+  /** Only suggest titles originally made in English (Home, Quick pick, Ask, Search). */
+  englishOnly: boolean;
   onboarded: boolean;
   /** Household shared across phones (null when this phone isn't in one). */
   household: HouseholdSettings | null;
@@ -53,6 +55,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiEnabled: true,
   defaultMediaType: 'movie',
   hideWatched: true,
+  englishOnly: false,
   onboarded: false,
   household: null,
   quickrateHidden: [],

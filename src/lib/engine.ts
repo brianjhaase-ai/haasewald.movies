@@ -441,8 +441,18 @@ export interface SearchResult {
  * Run a search. For discover-style searches the streaming filter is pushed to TMDB first
  * (with_watch_providers), then every result is re-verified per title with full provider data.
  */
+/** True unless "English only" is on and the title was originally made in another language. */
+export function languageOk(ctx: Pick<Ctx, 'settings'>, d: Pick<TitleDetail, 'originalLanguage'>): boolean {
+  return !ctx.settings.englishOnly || !d.originalLanguage || d.originalLanguage === 'en';
+}
+
 export async function runSearch(c: SearchCriteria, opts: { pages?: number; startPage?: number; profile?: Profile; weights?: ScoreWeights } = {}): Promise<SearchResult> {
   const ctx = await loadCtx();
+  // "English only" applies to suggestions and browsing; a language you pick, a title you type and
+  // your own lists are left alone.
+  if (ctx.settings.englishOnly && !c.language && !c.query?.trim() && !c.onlyWatchlist && !c.onlyFavorites && c.watched !== 'watched') {
+    c = { ...c, language: 'en' };
+  }
   const allowed = effectiveClasses(c, ctx.settings);
   const notes: string[] = [];
   if (c.minImdb && !ctx.hasOmdb) {

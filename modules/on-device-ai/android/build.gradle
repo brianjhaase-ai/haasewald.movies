@@ -15,9 +15,22 @@ android {
   }
 }
 
+// Google's newest on-device AI library (beta5, Oct 2026) talks to the current Android AICore; the
+// older beta2 failed with a NullPointerException on a Pixel 11. It is built with a newer Kotlin than
+// Expo SDK 58 uses, so its own Kotlin libraries are left out (the app's are used) and this one
+// module is compiled without the Kotlin version check.
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+  compilerOptions {
+    freeCompilerArgs.add("-Xskip-metadata-version-check")
+  }
+}
+
 dependencies {
-  // Google's on-device AI (Gemini Nano through Android AICore). beta2 is built with Kotlin 2.2,
-  // the same as this app; later betas need a newer Kotlin than Expo SDK 58 uses.
-  implementation "com.google.mlkit:genai-prompt:1.0.0-beta2"
+  implementation("com.google.mlkit:genai-prompt:1.0.0-beta5") {
+    exclude group: 'org.jetbrains.kotlin'
+    exclude group: 'org.jetbrains.kotlinx'
+  }
   implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.10.2"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-reactive:1.10.2"
 }

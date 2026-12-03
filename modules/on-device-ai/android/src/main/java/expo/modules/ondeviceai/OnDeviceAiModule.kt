@@ -29,6 +29,21 @@ class OnDeviceAiModule : Module() {
     "not installed"
   }
 
+  /** Error text with where it happened (the first app/library frames), for the AI Assistant card. */
+  private fun describe(e: Throwable): String {
+    var text = "${e.javaClass.simpleName}: ${e.message ?: "no message"}"
+    val at = e.stackTrace.take(3).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+    if (at.isNotEmpty()) text += " at $at"
+    var cause = e.cause
+    var depth = 0
+    while (cause != null && depth < 3) {
+      text += " / caused by ${cause.javaClass.simpleName}: ${cause.message ?: "no message"}"
+      cause = cause.cause
+      depth++
+    }
+    return text
+  }
+
   private fun statusName(s: Int): String = when (s) {
     FeatureStatus.AVAILABLE -> "available"
     FeatureStatus.DOWNLOADABLE -> "downloadable"
@@ -46,7 +61,7 @@ class OnDeviceAiModule : Module() {
         lastError = if (code == FeatureStatus.UNAVAILABLE) "the phone reported the feature as unavailable (code 0)" else null
         statusName(code)
       } catch (e: Throwable) {
-        lastError = "${e.javaClass.simpleName}: ${e.message ?: "no message"}"
+        lastError = describe(e)
         "unavailable"
       }
     }
@@ -58,14 +73,7 @@ class OnDeviceAiModule : Module() {
       try {
         code = client().checkStatus()
       } catch (e: Throwable) {
-        error = "${e.javaClass.simpleName}: ${e.message ?: "no message"}"
-        var cause = e.cause
-        var depth = 0
-        while (cause != null && depth < 3) {
-          error += " / caused by ${cause.javaClass.simpleName}: ${cause.message ?: "no message"}"
-          cause = cause.cause
-          depth++
-        }
+        error = describe(e)
       }
       if (error != null) lastError = error
       mapOf(
@@ -85,7 +93,7 @@ class OnDeviceAiModule : Module() {
           if (s is DownloadStatus.DownloadFailed) failure = s.e.message ?: "download failed"
         }
       } catch (e: Throwable) {
-        failure = e.message ?: "download failed"
+        failure = describe(e)
       }
       if (failure != null) "failed: $failure" else statusName(client().checkStatus())
     }

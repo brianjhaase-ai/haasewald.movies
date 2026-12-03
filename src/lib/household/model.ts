@@ -100,7 +100,7 @@ export function encodeSnapshot(users: UserTitle[], services: SharedService[] = [
     const watched = !!u.watched;
     const thumb = u.thumb ?? 0;
     const ni = !!u.notInterested;
-    const tags = (u.tags ?? []).filter((t) => typeof t === 'string').slice(0, 12);
+    const tags = (u.tags ?? []).filter((t) => typeof t === 'string').slice(0, 20);
     if (u.rating == null && thumb === 0 && !watched && !ni) continue;
     const row: Row = [u.mediaType === 'tv' ? 't' : 'm', u.id, (u.title ?? '').slice(0, 120), u.rating ?? null, thumb, watched ? 1 : 0];
     const watchedDay = watched && u.watchedAt ? Math.floor(Date.parse(u.watchedAt) / DAY_MS) : NaN;
@@ -146,7 +146,7 @@ export function decodeSnapshot(s: unknown): SharedItem[] {
     const item: SharedItem = { mediaType: r[0] === 't' ? 'tv' : 'movie', id: r[1], title: typeof r[2] === 'string' ? r[2] : '', rating, thumb, watched: !!r[5] };
     if (r[6] === 1) item.notInterested = true;
     if (Array.isArray(r[7])) {
-      const tags = (r[7] as unknown[]).filter((t): t is string => typeof t === 'string' && t.length <= 40).slice(0, 12);
+      const tags = (r[7] as unknown[]).filter((t): t is string => typeof t === 'string' && t.length <= 40).slice(0, 20);
       if (tags.length) item.tags = tags;
     }
     if (item.watched && Number.isInteger(r[8]) && (r[8] as number) > 0) item.watchedAt = new Date((r[8] as number) * DAY_MS).toISOString();

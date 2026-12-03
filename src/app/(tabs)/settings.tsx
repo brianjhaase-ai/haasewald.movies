@@ -105,6 +105,16 @@ export default function Settings() {
               <Chip key={m} label={m === 'movie' ? 'Movies' : 'TV'} selected={d.settings.defaultMediaType === m} onPress={() => updateSettings({ defaultMediaType: m })} />
             ))}
           </View>
+          <Text style={[T.h3, { marginTop: 16 }]}>Languages</Text>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            <Chip label="All languages" selected={!d.settings.englishOnly} onPress={() => updateSettings({ englishOnly: false })} />
+            <Chip label="English only" selected={d.settings.englishOnly} onPress={() => updateSettings({ englishOnly: true })} />
+          </View>
+          <Text style={[T.small, { marginTop: 8 }]}>
+            {d.settings.englishOnly
+              ? 'Suggestions, Quick pick, Ask and Search show only titles made in English. Picking a language in Search filters, or typing a title, still works.'
+              : 'Titles in any language can be suggested.'}
+          </Text>
         </Card>
       )}
 

@@ -8,7 +8,7 @@ import { Text } from '@/ui/Text';
 import { imageUrl } from '@/lib/api/tmdb';
 import { upsertUserTitle, type UserTitlePatch } from '@/lib/db/repo';
 import { getEpisodesSeen } from '@/lib/db/repo';
-import { enrich, getTitle, loadCtx, rememberFeatures, setSeen, type TitleBundle } from '@/lib/engine';
+import { enrich, getTitle, languageOk, loadCtx, rememberFeatures, setSeen, type TitleBundle } from '@/lib/engine';
 import { epLabel, showProgress } from '@/lib/episodes';
 import { isSeen } from '@/lib/seen';
 import { featureLabel, languageName } from '@/lib/recommend/features';
@@ -16,6 +16,7 @@ import { WEIGHT_LABELS, type ScoreWeights } from '@/lib/recommend/score';
 import { streamingAvailability, tmdb } from '@/lib/services';
 import type { AvailabilitySummary, MediaType } from '@/lib/types';
 import { AvailabilityPanel } from '@/ui/AvailabilityPanel';
+import { NotForMeReasons } from '@/ui/NotForMeReasons';
 import { Card, ErrorBox, Loading, ProviderBadge, ScoreBadge, SectionTitle, TitleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { addToPollWithFeedback, useInHousehold } from '@/ui/pollActions';
@@ -37,6 +38,7 @@ export default function TitleScreen() {
   const [showBreakdown, setShowBreakdown] = useState(false);
   const inHousehold = useInHousehold();
   const [trailerOpen, setTrailerOpen] = useState(false);
+  const [askWhy, setAskWhy] = useState(false);
 
   const q = useAsync(
     async () => {
@@ -51,8 +53,8 @@ export default function TitleScreen() {
     const recs = await tmdb.recommendations(mediaType, id).catch(() => []);
     const list = recs.length ? recs : await tmdb.similar(mediaType, id).catch(() => []);
     const enriched = await enrich(list.slice(0, 14), ctx);
-    return enriched.sort((a, b) => b.breakdown.score - a.breakdown.score);
-  }, [mediaType, id], ['subscriptions']);
+    return enriched.filter((t) => languageOk(ctx, t.detail)).sort((a, b) => b.breakdown.score - a.breakdown.score);
+  }, [mediaType, id], ['subscriptions', 'settings']);
 
   const epsSeen = useAsync(() => (mediaType === 'tv' ? getEpisodesSeen(id) : Promise.resolve(new Set<string>())), [mediaType, id], ['user']);
 
@@ -132,8 +134,20 @@ export default function TitleScreen() {
           <ActionButton icon={u?.thumb === 1 ? 'thumbs-up' : 'thumbs-up-outline'} label="Like" active={u?.thumb === 1} color={C.ok} onPress={() => patch({ thumb: u?.thumb === 1 ? 0 : 1 })} />
           <ActionButton icon={u?.thumb === -1 ? 'thumbs-down' : 'thumbs-down-outline'} label="Dislike" active={u?.thumb === -1} color={C.danger} onPress={() => patch({ thumb: u?.thumb === -1 ? 0 : -1 })} />
           <ActionButton icon={u?.favorite ? 'heart' : 'heart-outline'} label="Favorite" active={!!u?.favorite} color={C.danger} onPress={() => patch({ favorite: !u?.favorite })} />
-          <ActionButton icon={u?.notInterested ? 'ban' : 'ban-outline'} label="Not for me" active={!!u?.notInterested} color={C.warn} onPress={() => patch({ notInterested: !u?.notInterested })} />
+          <ActionButton icon={u?.notInterested ? 'ban' : 'ban-outline'} label="Not for me" active={!!u?.notInterested} color={C.warn} onPress={() => (u?.notInterested ? patch({ notInterested: false }) : setAskWhy(!askWhy))} />
         </View>
+        {askWhy && !u?.notInterested ? (
+          <Card style={{ marginTop: 12 }}>
+            <NotForMeReasons
+              initial={u?.tags ?? []}
+              onCancel={() => setAskWhy(false)}
+              onDone={(reasons) => {
+                setAskWhy(false);
+                void patch({ notInterested: true, watchlist: false, ...(reasons.length ? { tags: Array.from(new Set([...(u?.tags ?? []), ...reasons])) } : {}) });
+              }}
+            />
+          </Card>
+        ) : null}
         {inHousehold ? (
           <Pressable onPress={() => addToPollWithFeedback(d)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 12 }}>
             <Ionicons name="podium-outline" size={18} color={C.accent} />
