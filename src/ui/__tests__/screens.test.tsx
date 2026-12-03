@@ -284,7 +284,7 @@ describe('key flows', () => {
     await render(<Feedback />);
     await waitFor(() => expect(screen.getByText('Wind River')).toBeTruthy());
     await fireEvent.press(screen.getByText('8'));
-    await fireEvent.press(screen.getByText('Add to Watchlist'));
+    await fireEvent.press(screen.getByText('Save'));
     await settle();
     const u = (global as any).__repo.users.find((x: any) => x.id === 1);
     expect(u.rating).toBe(8);
@@ -404,7 +404,7 @@ describe('key flows', () => {
     expect(screen.getByText('Jen’s rating')).toBeTruthy();
     expect(screen.queryByText('Favorite')).toBeNull(); // personal-only fields hidden
     await fireEvent.press(screen.getByText('9'));
-    await fireEvent.press(screen.getByText('Add to Watchlist'));
+    await fireEvent.press(screen.getByText('Save'));
     await waitFor(() => expect((global as any).__repo.personRatings).toEqual([expect.objectContaining({ personId: 1, id: 1, rating: 9 })]));
     // My own rating was not touched.
     expect((global as any).__repo.users.find((u: any) => u.id === 1)).toBeUndefined();
