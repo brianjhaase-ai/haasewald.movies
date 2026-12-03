@@ -446,7 +446,7 @@ describe('key flows', () => {
     await waitFor(() => expect(spy).toHaveBeenCalled());
     const msg = (spy.mock.calls[0][0] as any).message as string;
     expect(msg).toContain('https://github.com/brianjhaase-ai/haasewald.movies/releases/latest/download/family-feature.apk');
-    expect(msg).toContain('TMDB key');
+    expect(msg).toContain('Join me on Family Feature');
     spy.mockRestore();
   });
 });
