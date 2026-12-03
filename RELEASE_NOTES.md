@@ -1,3 +1,8 @@
+Version 0.1.20: trailers in the app
+
+- Watch trailer now plays right inside the app instead of opening YouTube. Switch between trailers, teasers and clips, and tap the full-screen button for full screen.
+- If a video's owner doesn't allow it to play inside apps, there's a one-tap "Watch on YouTube".
+
 Version 0.1.19: movie night poll
 
 - Movie night poll: on Home, tap Movie night poll. Add up to 5 options (or tap "Suggest picks for all of us"), everyone votes on their own phone, and the winner shows once all have voted. You can also add titles from any title page or your Watchlist.

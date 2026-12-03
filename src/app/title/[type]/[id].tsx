@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { imageUrl } from '@/lib/api/tmdb';
 import { upsertUserTitle, type UserTitlePatch } from '@/lib/db/repo';
@@ -19,6 +19,7 @@ import { AvailabilityPanel } from '@/ui/AvailabilityPanel';
 import { Card, ErrorBox, Loading, ProviderBadge, ScoreBadge, SectionTitle, TitleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { addToPollWithFeedback, useInHousehold } from '@/ui/pollActions';
+import { TrailerPlayer, orderVideos } from '@/ui/TrailerPlayer';
 import { C, S, T } from '@/ui/theme';
 
 export default function TitleScreen() {
@@ -29,6 +30,7 @@ export default function TitleScreen() {
   const [force, setForce] = useState(0);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const inHousehold = useInHousehold();
+  const [trailerOpen, setTrailerOpen] = useState(false);
 
   const q = useAsync(
     async () => {
@@ -56,7 +58,7 @@ export default function TitleScreen() {
   const d = b.detail;
   const t = b.scored;
   const u = t.user;
-  const trailer = d.videos.find((v) => v.type === 'Trailer') ?? d.videos[0];
+  const trailer = orderVideos(d.videos)[0];
 
   const patch = async (p: Omit<UserTitlePatch, 'title'>) => {
     await rememberFeatures(d);
@@ -178,13 +180,15 @@ export default function TitleScreen() {
         <Text style={T.body}>{d.overview || 'No synopsis available.'}</Text>
         {trailer && (
           <Pressable
-            onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${trailer.key}`).catch(() => {})}
+            onPress={() => setTrailerOpen(true)}
+            accessibilityRole="button"
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', marginTop: 12, opacity: pressed ? 0.6 : 1 })}
           >
             <Ionicons name="play-circle" size={28} color={C.accent} />
             <Text style={{ color: C.text, fontWeight: '700', marginLeft: 8 }}>Watch trailer</Text>
           </Pressable>
         )}
+        {trailer ? <TrailerPlayer title={d.title} videos={d.videos} visible={trailerOpen} onClose={() => setTrailerOpen(false)} /> : null}
       </View>
 
       <SectionTitle style={{ paddingHorizontal: S.pad }}>Where to watch</SectionTitle>
