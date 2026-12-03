@@ -18,6 +18,7 @@ import type { MediaType } from '@/lib/types';
 import { AvailabilityPanel } from '@/ui/AvailabilityPanel';
 import { Card, ErrorBox, Loading, ProviderBadge, ScoreBadge, SectionTitle, TitleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
+import { addToPollWithFeedback, useInHousehold } from '@/ui/pollActions';
 import { C, S, T } from '@/ui/theme';
 
 export default function TitleScreen() {
@@ -27,6 +28,7 @@ export default function TitleScreen() {
   const { width } = useWindowDimensions();
   const [force, setForce] = useState(0);
   const [showBreakdown, setShowBreakdown] = useState(false);
+  const inHousehold = useInHousehold();
 
   const q = useAsync(
     async () => {
@@ -124,6 +126,12 @@ export default function TitleScreen() {
           <ActionButton icon={u?.favorite ? 'heart' : 'heart-outline'} label="Favorite" active={!!u?.favorite} color={C.danger} onPress={() => patch({ favorite: !u?.favorite })} />
           <ActionButton icon={u?.notInterested ? 'ban' : 'ban-outline'} label="Not for me" active={!!u?.notInterested} color={C.warn} onPress={() => patch({ notInterested: !u?.notInterested })} />
         </View>
+        {inHousehold ? (
+          <Pressable onPress={() => addToPollWithFeedback(d)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 12 }}>
+            <Ionicons name="podium-outline" size={18} color={C.accent} />
+            <Text style={{ color: C.accent, fontWeight: '700', marginLeft: 6 }}>Add to movie night poll</Text>
+          </Pressable>
+        ) : null}
       </View>
       {d.mediaType === 'tv' && d.seasons?.length
         ? (() => {

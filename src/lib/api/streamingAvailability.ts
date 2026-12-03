@@ -87,9 +87,55 @@ export function parseStreamingAvailability(json: any, region: string, fetchedAt 
   return { region, source: 'streaming-availability', offers, pageLink: null, fetchedAt };
 }
 
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** This API's service ids (netflix, prime, hbo…) for your streaming services, by name. */
+export function serviceIdsFor(names: string[]): string[] {
+  const out = new Set<string>();
+  for (const n of names) {
+    const k = norm(n);
+    for (const [sid, canon] of Object.entries(CANONICAL)) {
+      const c = norm(canon);
+      if (k === c || k.startsWith(c) || c.startsWith(k)) out.add(sid === 'max' ? 'hbo' : sid === 'plutotv' ? 'pluto' : sid);
+    }
+  }
+  return [...out];
+}
+
+export interface NewArrival {
+  mediaType: MediaType;
+  tmdbId: number;
+  title: string;
+  service: string;
+  at: number; // unix seconds
+}
+
+/** Parse a /changes response (v4): { changes: [{ showId, service, streamingOptionType, timestamp }], shows: { id: { tmdbId: 'movie/123', title } } } */
+export function parseChanges(json: any): NewArrival[] {
+  const shows = json?.shows && typeof json.shows === 'object' ? json.shows : {};
+  const out: NewArrival[] = [];
+  for (const c of Array.isArray(json?.changes) ? json.changes : []) {
+    const type = c?.streamingOptionType;
+    if (type && type !== 'subscription' && type !== 'free' && type !== 'addon') continue;
+    const show = shows[c?.showId];
+    const m = typeof show?.tmdbId === 'string' ? show.tmdbId.match(/^(movie|tv)\/(\d+)$/) : null;
+    if (!m) continue;
+    out.push({
+      mediaType: m[1] as MediaType,
+      tmdbId: parseInt(m[2], 10),
+      title: typeof show?.title === 'string' ? show.title : '',
+      service: c?.service?.name ?? c?.service?.id ?? '',
+      at: typeof c?.timestamp === 'number' ? c.timestamp : 0,
+    });
+  }
+  return out;
+}
+
 export interface StreamingAvailabilityClient {
   hasKey(): Promise<boolean>;
   lookup(mediaType: MediaType, tmdbId: number, region: string): Promise<RawAvailability | null>;
+  /** Titles added to these services in the last `days` days (a few requests; cached for a day). */
+  newArrivals(serviceIds: string[], region: string, days: number): Promise<NewArrival[]>;
 }
 
 export function createStreamingAvailabilityClient(
@@ -112,6 +158,29 @@ export function createStreamingAvailabilityClient(
       });
       await cache.set(ck, json);
       return parseStreamingAvailability(json, region);
+    },
+    async newArrivals(serviceIds, region, days) {
+      if (!serviceIds.length) return [];
+      const ck = `sa:new:${region}:${[...serviceIds].sort().join(',')}:${days}`;
+      const hit = await cache.get<NewArrival[]>(ck, DAY);
+      if (hit) return hit.data;
+      const key = await getKey();
+      if (!key) return [];
+      const from = Math.floor(Date.now() / 1000) - days * 86400;
+      const out: NewArrival[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 3; page++) {
+        const qs = new URLSearchParams({ country: region.toLowerCase(), catalogs: serviceIds.join(','), change_type: 'new', item_type: 'show', from: String(from), output_language: 'en' });
+        if (cursor) qs.set('cursor', cursor);
+        const json: any = await fetchJson('Streaming Availability', `https://${HOST}/changes?${qs.toString()}`, {
+          headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': HOST },
+        });
+        out.push(...parseChanges(json));
+        if (!json?.hasMore || typeof json?.nextCursor !== 'string') break;
+        cursor = json.nextCursor;
+      }
+      await cache.set(ck, out);
+      return out;
     },
   };
 }

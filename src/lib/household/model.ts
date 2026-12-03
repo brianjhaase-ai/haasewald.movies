@@ -285,3 +285,65 @@ export function familyRating(ratings: (number | null | undefined)[]): { avg: num
   const avg = Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 10) / 10;
   return { avg, count: nums.length };
 }
+
+// ---------------- Movie night poll ----------------
+
+export interface PollOption {
+  key: string; // wlKey
+  mediaType: MediaType;
+  id: number;
+  title: string;
+  posterPath?: string | null;
+  year?: number | null;
+}
+
+export interface Poll {
+  t: number;
+  by: string;
+  options: PollOption[];
+  /** member uid → option key */
+  votes: Record<string, string>;
+}
+
+export const POLL_MAX = 5;
+
+export function parsePoll(v: unknown): Poll | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const options: PollOption[] = [];
+  for (const [k, raw] of Object.entries((o.items as Record<string, unknown>) ?? {})) {
+    const it = raw as Record<string, unknown>;
+    if (!it || (it.mt !== 'movie' && it.mt !== 'tv') || !Number.isInteger(it.id) || typeof it.title !== 'string') continue;
+    options.push({
+      key: k,
+      mediaType: it.mt,
+      id: it.id as number,
+      title: it.title,
+      posterPath: typeof it.poster === 'string' ? it.poster : null,
+      year: typeof it.year === 'number' ? it.year : null,
+    });
+  }
+  const votes: Record<string, string> = {};
+  for (const [uid, k] of Object.entries((o.votes as Record<string, unknown>) ?? {})) if (typeof k === 'string' && options.some((x) => x.key === k)) votes[uid] = k;
+  return { t: typeof o.t === 'number' ? o.t : 0, by: typeof o.by === 'string' ? o.by : '', options, votes };
+}
+
+export function pollItem(t: { mediaType: MediaType; id: number; title: string; posterPath?: string | null; year?: number | null }) {
+  return {
+    mt: t.mediaType,
+    id: t.id,
+    title: t.title.slice(0, 120),
+    ...(t.posterPath ? { poster: t.posterPath.slice(0, 200) } : {}),
+    ...(t.year ? { year: t.year } : {}),
+  };
+}
+
+/** Votes per option, most first, and the winner once everyone has voted (a tie has no winner). */
+export function tallyPoll(poll: Poll, memberCount: number): { counts: Map<string, number>; winner: string | null; allVoted: boolean } {
+  const counts = new Map(poll.options.map((o) => [o.key, 0]));
+  for (const k of Object.values(poll.votes)) counts.set(k, (counts.get(k) ?? 0) + 1);
+  const allVoted = memberCount > 0 && Object.keys(poll.votes).length >= memberCount;
+  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  const winner = allVoted && sorted.length && sorted[0][1] > 0 && (sorted.length === 1 || sorted[0][1] > sorted[1][1]) ? sorted[0][0] : null;
+  return { counts, winner, allVoted };
+}

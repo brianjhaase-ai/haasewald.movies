@@ -7,11 +7,13 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimen
 import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { imageUrl } from '@/lib/api/tmdb';
-import { getPeople } from '@/lib/db/repo';
+import { getPeople, getSettings, updateSettings } from '@/lib/db/repo';
+import { newOnYourServices } from '@/lib/newOnServices';
 import { buildHome, loadCtx, whoLabel, type ForWhom } from '@/lib/engine';
 import { Button, Card, ProviderBadge, Empty, ErrorBox, Loading, Notes, ScoreBadge, SeenSegment, TitleRow, openTitle, titleMenu, type SeenMode } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { WhoChips } from '@/ui/WhoChips';
+import { useInHousehold } from '@/ui/pollActions';
 import { C, S, T } from '@/ui/theme';
 
 export default function Home() {
@@ -20,6 +22,15 @@ export default function Home() {
   const [refreshing, setRefreshing] = useState(false);
   const [seen, setSeen] = useState<SeenMode>('unwatched');
   const [who, setWho] = useState<ForWhom>('me');
+  const inHousehold = useInHousehold();
+  // Weekly notice: what arrived on your services this week (hidden for a week once dismissed).
+  const fresh = useAsync(async () => {
+    const s = await getSettings();
+    if (s.newNoticeDismissed && Date.now() - Date.parse(s.newNoticeDismissed) < 7 * 24 * 3600_000) return null;
+    const r = await newOnYourServices();
+    return r.items.length ? r : null;
+  }, [], ['subscriptions', 'restore']);
+  const [freshHidden, setFreshHidden] = useState(false);
   const people = useAsync(getPeople, [], ['profile', 'restore']);
   const home = useAsync(async () => {
     const [h, ctx] = await Promise.all([buildHome(seen, who), loadCtx()]);
@@ -92,6 +103,31 @@ export default function Home() {
         </Pressable>
       )}
 
+      {fresh.data && !freshHidden ? (
+        <Pressable onPress={() => router.push('/new')} accessibilityRole="button">
+          <Card style={{ marginHorizontal: S.pad, marginBottom: 16, borderColor: C.accent }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Ionicons name="sparkles" size={22} color={C.accent} />
+              <Text style={[T.h3, { flex: 1, marginLeft: 10 }]}>New on your services this week</Text>
+              <Pressable
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Hide for a week"
+                onPress={() => {
+                  setFreshHidden(true);
+                  void updateSettings({ newNoticeDismissed: new Date().toISOString() });
+                }}
+              >
+                <Ionicons name="close" size={20} color={C.muted} />
+              </Pressable>
+            </View>
+            <Text style={[T.small, { marginTop: 6 }]}>
+              {fresh.data.items.length} for you, including {fresh.data.items.slice(0, 3).map((t) => t.detail.title).join(', ')}. Tap to see them all.
+            </Text>
+          </Card>
+        </Pressable>
+      ) : null}
+
       {/* Primary discovery actions */}
       <View style={{ marginHorizontal: S.pad, marginBottom: 16, gap: 10 }}>
         <Pressable
@@ -118,6 +154,20 @@ export default function Home() {
           </View>
           <Ionicons name="chevron-forward" size={20} color={C.muted} />
         </Pressable>
+        {inHousehold ? (
+          <Pressable
+            onPress={() => router.push('/poll')}
+            accessibilityRole="button"
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', backgroundColor: C.surface, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF1A', opacity: pressed ? 0.8 : 1 })}
+          >
+            <Ionicons name="podium-outline" size={22} color={C.accent} />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={{ color: C.text, fontSize: 15.5, fontWeight: '700' }}>Movie night poll</Text>
+              <Text style={T.small}>Everyone votes on their own phone</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={C.muted} />
+          </Pressable>
+        ) : null}
       </View>
       <WhoChips people={people.data ?? []} value={who} onChange={setWho} style={{ marginHorizontal: S.pad, marginBottom: 10 }} />
       <SeenSegment value={seen} onChange={setSeen} style={{ marginHorizontal: S.pad, marginBottom: 18 }} />

@@ -109,6 +109,8 @@ export default function RootLayout() {
           <Stack.Screen name="settings/import" options={{ title: 'Import Ratings' }} />
           <Stack.Screen name="join" options={{ headerShown: false }} />
           <Stack.Screen name="pick" options={{ title: 'Pick for Tonight' }} />
+          <Stack.Screen name="poll" options={{ title: 'Movie Night Poll' }} />
+          <Stack.Screen name="new" options={{ title: 'New on Your Services' }} />
           <Stack.Screen name="quickrate" options={{ title: 'Mark What You’ve Seen' }} />
         </Stack>
       </ThemeProvider>

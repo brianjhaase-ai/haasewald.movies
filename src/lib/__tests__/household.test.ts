@@ -1,4 +1,4 @@
-import { CODE_ALPHABET, codeFromClipboard, staleSelfEntries, decodeServices, previousSelf, visibleMembers, decodeSnapshot, encodeSnapshot, familyRating, formatCode, joinLink, newHouseholdCode, parseCode, parseRemoteWatchlist, planWatchlistMerge, type SharedWatchItem } from '../household/model';
+import { CODE_ALPHABET, parsePoll, tallyPoll, codeFromClipboard, staleSelfEntries, decodeServices, previousSelf, visibleMembers, decodeSnapshot, encodeSnapshot, familyRating, formatCode, joinLink, newHouseholdCode, parseCode, parseRemoteWatchlist, planWatchlistMerge, type SharedWatchItem } from '../household/model';
 import type { UserTitle } from '../types';
 
 const bytes = (seed: number) => (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + seed * 11) % 256);
@@ -123,5 +123,26 @@ describe('reinstall safety', () => {
       jen: { name: 'Jen', t: now - 60 * day },
     };
     expect(staleSelfEntries(m, 'me', 'Brian', now)).toEqual(['oldMe']);
+  });
+});
+
+describe('movie night poll', () => {
+  const raw = {
+    t: 1,
+    by: 'Brian',
+    items: { m1: { mt: 'movie', id: 1, title: 'Heat' }, m2: { mt: 'movie', id: 2, title: 'Up', poster: '/p.jpg' }, bad: { mt: 'x' } },
+    votes: { a: 'm1', b: 'm2', c: 'gone' },
+  };
+  test('parses options and ignores broken entries and votes for missing options', () => {
+    const p = parsePoll(raw)!;
+    expect(p.options.map((o) => o.key)).toEqual(['m1', 'm2']);
+    expect(p.votes).toEqual({ a: 'm1', b: 'm2' });
+    expect(parsePoll(null)).toBeNull();
+  });
+  test('winner only once everyone voted, and not on a tie', () => {
+    const p = parsePoll(raw)!;
+    expect(tallyPoll(p, 3).winner).toBeNull(); // c's vote didn't count, so not all voted
+    expect(tallyPoll(p, 2).winner).toBeNull(); // 1-1 tie
+    expect(tallyPoll({ ...p, votes: { a: 'm2', b: 'm2' } }, 2).winner).toBe('m2');
   });
 });

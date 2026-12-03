@@ -5,10 +5,11 @@
  */
 import * as Crypto from 'expo-crypto';
 import { AppState } from 'react-native';
+import type { MediaType } from '../types';
 import { applyRemoteMembers, getAllUserTitles, getSettings, getSubscriptions, removeRemotePeople, setSubscribed, updateSettings, upsertUserTitle, type HouseholdSettings } from '../db/repo';
 import { emitChange, onChange } from '../events';
 import { fb, firebaseConfig, myUid, type FirebaseConfig } from './firebase';
-import { decodeSnapshot, encodeSnapshot, newHouseholdCode, parseRemoteWatchlist, planWatchlistMerge, previousSelf, remoteWatchItem, staleSelfEntries, visibleMembers, wlKey, type SharedItem, type SharedService } from './model';
+import { decodeSnapshot, encodeSnapshot, newHouseholdCode, parseRemoteWatchlist, planWatchlistMerge, parsePoll, POLL_MAX, pollItem, previousSelf, remoteWatchItem, staleSelfEntries, type Poll, visibleMembers, wlKey, type SharedItem, type SharedService } from './model';
 
 interface RemoteMember {
   name?: string;
@@ -246,4 +247,56 @@ export function startHouseholdAutoSync(): void {
     if (timer) clearTimeout(timer);
     timer = setTimeout(run, 6000);
   });
+}
+
+// ---------------- Movie night poll ----------------
+// /df/h/<code>/poll = { t, by, items: { m123: {mt,id,title,poster?,year?} }, votes: { <uid>: 'm123' } }
+
+export interface PollState {
+  poll: Poll | null;
+  myUid: string;
+  /** uid → name for everyone in the household (you included) */
+  names: Record<string, string>;
+  memberCount: number;
+}
+
+async function hhOrThrow() {
+  const hh = (await getSettings()).household;
+  if (!hh) throw new Error('Join or start a household first (Profile → Household & Invites).');
+  return { hh, cfg: cfgOrThrow() };
+}
+
+export async function getPoll(): Promise<PollState> {
+  const { hh, cfg } = await hhOrThrow();
+  const uid = await myUid(cfg);
+  const [p, m] = await Promise.all([fb.get<unknown>(cfg, `${base(hh.code)}/poll`), fb.get<Record<string, RemoteMember> | null>(cfg, `${base(hh.code)}/m`)]);
+  const others = visibleMembers(m ?? {}, uid, hh.myName);
+  const names: Record<string, string> = { [uid]: hh.myName };
+  for (const [id, mm] of others) names[id] = mm.name || 'Family member';
+  return { poll: parsePoll(p), myUid: uid, names, memberCount: others.length + 1 };
+}
+
+/** Add a title to tonight's poll (starting one if there isn't any). */
+export async function addToPoll(t: { mediaType: MediaType; id: number; title: string; posterPath?: string | null; year?: number | null }): Promise<'added' | 'already' | 'full'> {
+  const { hh, cfg } = await hhOrThrow();
+  const p = parsePoll(await fb.get<unknown>(cfg, `${base(hh.code)}/poll`));
+  const key = wlKey(t);
+  if (p?.options.some((o) => o.key === key)) return 'already';
+  if (p && p.options.length >= POLL_MAX) return 'full';
+  if (!p || !p.options.length) {
+    await fb.put(cfg, `${base(hh.code)}/poll`, { t: Date.now(), by: hh.myName, items: { [key]: pollItem(t) } });
+  } else {
+    await fb.put(cfg, `${base(hh.code)}/poll/items/${key}`, pollItem(t));
+  }
+  return 'added';
+}
+
+export async function voteInPoll(key: string): Promise<void> {
+  const { hh, cfg } = await hhOrThrow();
+  await fb.put(cfg, `${base(hh.code)}/poll/votes/${await myUid(cfg)}`, key);
+}
+
+export async function endPoll(): Promise<void> {
+  const { hh, cfg } = await hhOrThrow();
+  await fb.del(cfg, `${base(hh.code)}/poll`);
 }

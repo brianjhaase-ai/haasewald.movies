@@ -9,6 +9,7 @@ import { getSettings, upsertUserTitle } from '@/lib/db/repo';
 import { enrich, keyOf, loadCtx, type ScoredTitle } from '@/lib/engine';
 import { Chip, Empty, ErrorBox, Loading, TitleListItem } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
+import { addToPollWithFeedback, useInHousehold } from '@/ui/pollActions';
 import { C, S, T } from '@/ui/theme';
 
 type Sort = 'added' | 'score' | 'rating' | 'runtime' | 'title';
@@ -18,6 +19,7 @@ export default function Watchlist() {
   const insets = useSafeAreaInsets();
   const [sort, setSort] = useState<Sort>('added');
   const [filter, setFilter] = useState<Filter>('all');
+  const inHousehold = useInHousehold();
 
   const q = useAsync(async () => {
     const ctx = await loadCtx();
@@ -107,6 +109,7 @@ export default function Watchlist() {
               {q.data?.family.get(item.key) ? <Text style={[T.small, { color: C.accent, marginBottom: 6 }]}>{q.data.family.get(item.key)}</Text> : null}
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 <Action icon="star-outline" label="Rate it" onPress={() => router.push({ pathname: '/feedback/[type]/[id]', params: { type: item.detail.mediaType, id: String(item.detail.id) } })} />
+                {inHousehold ? <Action icon="podium-outline" label="Add to poll" onPress={() => addToPollWithFeedback(item.detail)} /> : null}
                 <Action icon="trash-outline" label="Remove" onPress={() => upsertUserTitle(item.detail.mediaType, item.detail.id, { title: item.detail.title, watchlist: false })} />
               </View>
               </View>

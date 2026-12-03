@@ -226,3 +226,26 @@ describe('search pre-filter covers every listing of your services', () => {
     expect(ids).toEqual([526]);
   });
 });
+
+describe('new on your services (Streaming Availability changes)', () => {
+  const { parseChanges, serviceIdsFor } = jest.requireActual('../api/streamingAvailability');
+  test('maps your service names to the service ids', () => {
+    expect(serviceIdsFor(['Netflix', 'Max', 'Amazon Prime Video', 'Disney Plus', 'Hulu']).sort()).toEqual(['disney', 'hbo', 'hulu', 'netflix', 'prime']);
+  });
+  test('parses new arrivals, skipping rentals and shows without a TMDB id', () => {
+    const json = {
+      changes: [
+        { showId: '1', service: { id: 'netflix', name: 'Netflix' }, streamingOptionType: 'subscription', timestamp: 100 },
+        { showId: '2', service: { id: 'prime', name: 'Prime Video' }, streamingOptionType: 'rent', timestamp: 90 },
+        { showId: '3', service: { id: 'hbo', name: 'Max' }, streamingOptionType: 'subscription', timestamp: 80 },
+        { showId: '4', service: { id: 'hulu', name: 'Hulu' }, streamingOptionType: 'subscription', timestamp: 70 },
+      ],
+      shows: { '1': { tmdbId: 'movie/550', title: 'Fight Club' }, '2': { tmdbId: 'movie/1', title: 'X' }, '3': { tmdbId: 'tv/1399', title: 'Game of Thrones' }, '4': { title: 'No id' } },
+    };
+    expect(parseChanges(json)).toEqual([
+      { mediaType: 'movie', tmdbId: 550, title: 'Fight Club', service: 'Netflix', at: 100 },
+      { mediaType: 'tv', tmdbId: 1399, title: 'Game of Thrones', service: 'Max', at: 80 },
+    ]);
+    expect(parseChanges(null)).toEqual([]);
+  });
+});
