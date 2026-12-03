@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { analyzeProfile, type ProfileAnalysis } from '@/lib/ai/assistant';
+import { phoneAiReady, phoneAnalyzeProfile } from '@/lib/ai/phone';
 import { setOverride } from '@/lib/db/repo';
 import { loadCtx } from '@/lib/engine';
 import { ASPECTS, FEATURE_KIND_LABEL, featureKind, featureLabel } from '@/lib/recommend/features';
@@ -45,9 +46,14 @@ export default function ProfileScreen() {
     setAiBusy(true);
     setAiErr(null);
     try {
-      const key = await getSecret('anthropic');
-      if (!key) throw new Error('Add an Anthropic key in Settings → API Keys first.');
       const notes = [...q.data!.users.values()].filter((u) => u.feedback).map((u) => `${u.title}: ${u.feedback}`);
+      // The phone's own AI first (free); a paid Anthropic key only when the phone has none.
+      if (await phoneAiReady()) {
+        setAi(await phoneAnalyzeProfile(p, notes));
+        return;
+      }
+      const key = await getSecret('anthropic');
+      if (!key) throw new Error('This phone has no built-in AI (or it is still getting ready). Try again in a few minutes.');
       setAi(await analyzeProfile(key, q.data!.settings.aiModel, p, notes));
     } catch (e) {
       setAiErr((e as Error).message);

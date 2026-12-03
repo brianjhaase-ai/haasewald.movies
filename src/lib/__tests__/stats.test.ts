@@ -1,11 +1,12 @@
-// The leaving-soon helpers tested here are pure; their data loaders are not used.
-jest.mock('@/lib/services', () => ({ streamingAvailability: {} }));
-jest.mock('@/lib/engine', () => ({ loadCtx: jest.fn() }));
 import { genresFromFeatures, pairStats, personStats, type PersonInput } from '@/lib/stats';
 import { daysLeft, leavingFromOffers, leavingLabel, matchLeaving } from '@/lib/leavingSoon';
 import { decodeSnapshot, encodeSnapshot } from '@/lib/household/model';
 import { parseStreamingAvailability } from '@/lib/api/streamingAvailability';
 import type { UserTitle } from '@/lib/types';
+
+// The leaving-soon helpers tested here are pure; their data loaders are not used.
+jest.mock('@/lib/services', () => ({ streamingAvailability: {} }));
+jest.mock('@/lib/engine', () => ({ loadCtx: jest.fn() }));
 
 const NOW = new Date('2026-12-15T12:00:00Z');
 

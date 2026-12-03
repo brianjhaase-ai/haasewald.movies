@@ -5,6 +5,7 @@ import { Alert, FlatList, KeyboardAvoidingView, Pressable, View } from 'react-na
 import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { interpret, selectAndExplain } from '@/lib/ai/assistant';
+import { PHONE_MAX_PICKS, phoneAiReady, phoneAiStatus, phoneInterpret, phoneSelect } from '@/lib/ai/phone';
 import { addAssistantMessage, clearAssistantMessages, getAssistantMessages } from '@/lib/db/repo';
 import { candidatesForIntent, loadCtx } from '@/lib/engine';
 import { describeCriteria } from '@/lib/search/criteria';
@@ -56,14 +57,17 @@ export default function Assistant() {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
-  const [aiReady, setAiReady] = useState<boolean | null>(null);
+  // Which AI answers: the phone's own (free), Anthropic (paid key), or none (built-in reader).
+  const [aiReady, setAiReady] = useState<'phone' | 'claude' | 'off' | null>(null);
   const list = useRef<FlatList<Msg>>(null);
 
   useEffect(() => {
     getAssistantMessages<Msg>().then((rows) => setMsgs(rows.map((r) => ({ ...r.content, at: r.at })))).catch(() => {});
     (async () => {
       const ctx = await loadCtx();
-      setAiReady(!!(await getSecret('anthropic')) && ctx.settings.aiEnabled);
+      if (!ctx.settings.aiEnabled) return setAiReady('off');
+      if ((await phoneAiStatus()) !== 'unavailable') return setAiReady('phone');
+      setAiReady((await getSecret('anthropic')) ? 'claude' : 'off');
     })();
   }, []);
 
@@ -83,12 +87,30 @@ export default function Assistant() {
     const notes: string[] = [];
     try {
       const ctx = await loadCtx();
-      const key = await getSecret('anthropic');
-      const useAi = !!key && ctx.settings.aiEnabled;
       let intent: Intent;
       let usedAi = false;
+      // The phone's own AI first (free, offline); a paid Anthropic key only when the phone has none.
+      let phone = false;
+      if (ctx.settings.aiEnabled) {
+        const st = await phoneAiStatus();
+        if (st !== 'unavailable') {
+          if (st !== 'available') setBusy('Getting your phone’s AI ready (one time)…');
+          phone = await phoneAiReady();
+          if (!phone) notes.push('Your phone’s AI is still getting ready. Used the built-in reader this time.');
+        }
+      }
+      const key = phone ? null : await getSecret('anthropic');
+      const useAi = !phone && !!key && ctx.settings.aiEnabled;
       setBusy('Understanding your request…');
-      if (useAi) {
+      if (phone) {
+        try {
+          intent = await phoneInterpret(text, parseIntent(text), lastIntent);
+          usedAi = true;
+        } catch (e) {
+          notes.push(`Your phone’s AI couldn’t help this time (${(e as Error).message}). Used the built-in reader instead.`);
+          intent = parseIntent(text);
+        }
+      } else if (useAi) {
         try {
           intent = await interpret(key!, ctx.settings.aiModel, text, ctx.profile, lastIntent);
           usedAi = true;
@@ -120,7 +142,21 @@ export default function Assistant() {
         imdb: t.ratings?.imdbRating ?? null,
         tmdb: t.detail.tmdbRating ?? null,
       });
-      if (results.length && usedAi) {
+      if (results.length && usedAi && phone) {
+        setBusy('Choosing the best fits…');
+        try {
+          const sel = await phoneSelect(text, intent, results, ctx.profile);
+          intro = sel.intro;
+          picks = sel.picks.map((p) => snap(p.title, p.reason));
+          // The phone's AI picks a few; the best of the rest follow in the app's own order.
+          if (picks.length && intent.count > PHONE_MAX_PICKS) {
+            const chosen = new Set(sel.picks.map((p) => p.title.key));
+            picks.push(...results.filter((t) => !chosen.has(t.key)).slice(0, intent.count - picks.length).map((t) => snap(t, t.explanation.slice(0, 2).join(' '))));
+          }
+        } catch (e) {
+          notes.push(`AI ranking unavailable (${(e as Error).message}). Showing locally ranked results.`);
+        }
+      } else if (results.length && usedAi) {
         setBusy('Choosing the best fits…');
         try {
           const sel = await selectAndExplain(key!, ctx.settings.aiModel, text, intent, results, ctx.profile);
@@ -161,7 +197,13 @@ export default function Assistant() {
         <View style={{ flex: 1 }}>
           <Text style={T.h1}>Ask</Text>
           <Text style={T.small}>
-            {aiReady === null ? '' : aiReady ? 'AI-assisted · only real titles from TMDB, checked against your services' : 'AI off: built-in request parser. Add an Anthropic key in Settings to enable AI.'}
+            {aiReady === null
+              ? ''
+              : aiReady === 'phone'
+                ? 'Your phone’s built-in AI (free, private) · only real titles, checked against your services'
+                : aiReady === 'claude'
+                  ? 'AI-assisted · only real titles from TMDB, checked against your services'
+                  : 'Built-in request reader (this phone has no built-in AI)'}
           </Text>
         </View>
         {msgs.length > 0 && (

@@ -35,6 +35,8 @@ const config: ExpoConfig = {
     ],
   },
   plugins: [
+    // Android 8.0 or newer: needed by the phone's built-in AI (Google ML Kit).
+    ['expo-build-properties', { android: { minSdkVersion: 26 } }],
     'expo-router',
     'expo-sqlite',
     'expo-secure-store',

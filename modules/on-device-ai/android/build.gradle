@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.haasewald.movies'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.ondeviceai"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // Google's on-device AI (Gemini Nano through Android AICore). beta2 is built with Kotlin 2.2,
+  // the same as this app; later betas need a newer Kotlin than Expo SDK 58 uses.
+  implementation "com.google.mlkit:genai-prompt:1.0.0-beta2"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
+}

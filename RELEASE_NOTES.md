@@ -1,3 +1,10 @@
+Version 0.1.24: free AI on your phone
+
+- "Ask for something specific" and the Taste Profile review now use your phone's built-in AI (Gemini Nano) when the phone has it: free, private, works with no signal. No Anthropic key needed.
+- Phones without it keep using the app's own request reader (or an Anthropic key, if one was added).
+- The first time, Android may need to download the AI once.
+- The app now needs Android 8.0 or newer.
+
 Version 0.1.23: leaving soon and family stats
 
 - Leaving soon: titles on your watchlist that are about to leave your streaming services. Home shows a card when something leaves within two weeks, the Watchlist marks each one ("Leaves Netflix in 5 days"), and title pages show the date. Needs the Streaming Availability key.

@@ -11,21 +11,29 @@ import { getSecret } from '@/lib/secrets';
 import { currentVersion } from '@/lib/updatesIo';
 import { Card, Chip, SectionTitle, ToggleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
+import { phoneAiStatus, type PhoneAiStatus } from '@/lib/ai/phone';
 import { C, S, T } from '@/ui/theme';
+
+function phoneAiHelp(s: PhoneAiStatus, hasKey: boolean): string {
+  if (s === 'available') return 'Uses your phone’s built-in AI: free, private, works offline.';
+  if (s === 'downloadable' || s === 'downloading') return 'Your phone’s built-in AI is getting ready (a one-time download by Android).';
+  return hasKey ? 'This phone has no built-in AI; using your Anthropic key (paid).' : 'This phone has no built-in AI; the app uses its own request reader.';
+}
 
 export default function Settings() {
   const insets = useSafeAreaInsets();
   const q = useAsync(
     async () => {
-      const [settings, subs, tmdbKey, omdbKey, aiKey, saKey] = await Promise.all([
+      const [settings, subs, tmdbKey, omdbKey, aiKey, saKey, phoneAi] = await Promise.all([
         getSettings(),
         getSubscriptions(),
         getSecret('tmdb'),
         getSecret('omdb'),
         getSecret('anthropic'),
         getSecret('rapidapi'),
+        phoneAiStatus(),
       ]);
-      return { settings, subs, keys: { tmdb: !!tmdbKey, omdb: !!omdbKey, ai: !!aiKey, sa: !!saKey } };
+      return { settings, subs, phoneAi, keys: { tmdb: !!tmdbKey, omdb: !!omdbKey, ai: !!aiKey, sa: !!saKey } };
     },
     [],
     ['settings', 'subscriptions', 'keys', 'restore'],
@@ -64,8 +72,10 @@ export default function Settings() {
       <Item icon="key-outline" title="API Keys" sub={d ? `TMDB ${d.keys.tmdb ? '✓' : '✗'} · OMDb ${d.keys.omdb ? '✓' : '–'} · Anthropic ${d.keys.ai ? '✓' : '–'} · Streaming Availability ${d.keys.sa ? '✓' : '–'}` : ''} onPress={() => router.push('/settings/keys')} />
       {d && (
         <Card style={{ marginBottom: 8 }}>
-          <Text style={[T.h3, { marginBottom: 4 }]}>AI Assistant (optional)</Text>
-          <ToggleRow label="Use AI when a key is set" help={d.keys.ai ? 'Anthropic key configured' : 'No Anthropic key; the assistant uses the built-in parser'} value={d.settings.aiEnabled} onChange={(v) => updateSettings({ aiEnabled: v })} />
+          <Text style={[T.h3, { marginBottom: 4 }]}>AI Assistant</Text>
+          <ToggleRow label="Use AI for “Ask” and the taste review" help={phoneAiHelp(d.phoneAi, d.keys.ai)} value={d.settings.aiEnabled} onChange={(v) => updateSettings({ aiEnabled: v })} />
+          {d.phoneAi === 'unavailable' && d.keys.ai ? (
+          <>
           <Text style={[T.small, { marginTop: 10, marginBottom: 6 }]}>Model</Text>
           {AI_MODELS.map((m) => (
             <Pressable key={m.id} onPress={() => updateSettings({ aiModel: m.id })} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}>
@@ -79,6 +89,8 @@ export default function Settings() {
           <Text style={[T.small, { marginTop: 6 }]}>
             Sent to Anthropic per request: your message, a short summary of your taste profile (top likes/dislikes and up to 10 rated titles), and the candidate titles’ public metadata. Never your notes, history, or keys.
           </Text>
+          </>
+          ) : null}
         </Card>
       )}
 
