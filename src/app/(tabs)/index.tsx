@@ -7,6 +7,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimen
 import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { imageUrl } from '@/lib/api/tmdb';
+import { sqliteCache } from '@/lib/db';
 import { getPeople, getSettings, updateSettings } from '@/lib/db/repo';
 import { newOnYourServices } from '@/lib/newOnServices';
 import { buildHome, loadCtx, whoLabel, type ForWhom } from '@/lib/engine';
@@ -15,6 +16,8 @@ import { useAsync } from '@/ui/hooks';
 import { WhoChips } from '@/ui/WhoChips';
 import { useInHousehold } from '@/ui/pollActions';
 import { C, S, T } from '@/ui/theme';
+
+type HomeData = Awaited<ReturnType<typeof buildHome>>;
 
 export default function Home() {
   const insets = useSafeAreaInsets();
@@ -32,10 +35,24 @@ export default function Home() {
   }, [], ['subscriptions', 'restore']);
   const [freshHidden, setFreshHidden] = useState(false);
   const people = useAsync(getPeople, [], ['profile', 'restore']);
+  const topics = ['settings', 'subscriptions', 'user', 'profile', 'restore', 'keys'] as const;
+  // Instant Home: show the last Home for this choice right away, then swap in the fresh one when it's ready.
+  const homeKey = `home:v1:${seen}:${JSON.stringify(who)}`;
+  const cached = useAsync(async () => {
+    const hit = await sqliteCache.get<HomeData>(homeKey, 14 * 24 * 3600_000);
+    return hit ? { ...hit.data, key: homeKey } : null;
+  }, [homeKey]);
   const home = useAsync(async () => {
-    const [h, ctx] = await Promise.all([buildHome(seen, who), loadCtx()]);
-    return { ...h, ctx };
-  }, [seen, JSON.stringify(who)], ['settings', 'subscriptions', 'user', 'profile', 'restore', 'keys']);
+    const h = await buildHome(seen, who);
+    if (h.rows.length) {
+      const slim: HomeData = { notes: [], rows: h.rows.map((r) => ({ ...r, items: r.items.map((t) => ({ ...t, features: {} })) })) };
+      sqliteCache.set(homeKey, slim).catch(() => {});
+    }
+    return { ...h, key: homeKey };
+  }, [homeKey], [...topics]);
+  const ctxState = useAsync(loadCtx, [], [...topics]);
+  const shown = home.data?.key === homeKey ? home.data : cached.data?.key === homeKey ? cached.data : home.data;
+  const updating = home.loading && !!shown;
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -43,8 +60,8 @@ export default function Home() {
     setTimeout(() => setRefreshing(false), 600);
   };
 
-  const hero = home.data?.rows[0]?.items[0];
-  const ctx = home.data?.ctx;
+  const hero = shown?.rows[0]?.items[0];
+  const ctx = ctxState.data;
 
   return (
     <ScrollView
@@ -171,13 +188,14 @@ export default function Home() {
       </View>
       <WhoChips people={people.data ?? []} value={who} onChange={setWho} style={{ marginHorizontal: S.pad, marginBottom: 10 }} />
       <SeenSegment value={seen} onChange={setSeen} style={{ marginHorizontal: S.pad, marginBottom: 18 }} />
-      {home.loading && !home.data && <Loading label="Finding things you can watch…" />}
-      {home.error && <ErrorBox error={home.error} onRetry={home.reload} />}
-      {home.data && <Notes notes={home.data.notes} />}
-      {home.data?.rows.map((r) => (
+      {home.loading && !shown && <Loading label="Finding things you can watch…" />}
+      {updating && <Text style={[T.small, { color: C.textDim, textAlign: 'center', marginTop: 6 }]}>Updating…</Text>}
+      {home.error && !shown && <ErrorBox error={home.error} onRetry={home.reload} />}
+      {shown && <Notes notes={shown.notes} />}
+      {shown?.rows.map((r) => (
         <TitleRow key={r.id} title={r.title} subtitle={r.subtitle} items={r.id === 'recommended' ? r.items.slice(1) : r.items} />
       ))}
-      {home.data && home.data.rows.length === 0 && !home.error && (
+      {home.data && !home.loading && home.data.rows.length === 0 && !home.error && (
         <Empty
           icon="tv-outline"
           title="Nothing to show yet"

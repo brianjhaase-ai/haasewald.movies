@@ -1,7 +1,9 @@
-Version 0.1.20: trailers in the app
+Version 0.1.20: trailers in the app, and a faster app
 
 - Watch trailer now plays right inside the app instead of opening YouTube. Switch between trailers, teasers and clips, and tap the full-screen button for full screen.
 - If a video's owner doesn't allow it to play inside apps, there's a one-tap "Watch on YouTube".
+- Home opens instantly with your last picks, then quietly refreshes ("Updating…").
+- Faster overall: movie details are stored much smaller, Home checks fewer titles, and title pages load ratings and streaming info at the same time.
 
 Version 0.1.19: movie night poll
 

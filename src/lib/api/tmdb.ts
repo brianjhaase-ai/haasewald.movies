@@ -216,7 +216,23 @@ export interface TmdbClient {
   season(tvId: number, season: number): Promise<Episode[]>;
 }
 
+/** At most this many TMDB downloads run at once; the rest wait their turn (smoother on a weak connection). */
+const MAX_PARALLEL = 8;
+
 export function createTmdbClient(getKey: () => Promise<string | null>, cache: KVCache): TmdbClient {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  async function limited<T>(fn: () => Promise<T>): Promise<T> {
+    if (running >= MAX_PARALLEL) await new Promise<void>((res) => waiting.push(res));
+    running++;
+    try {
+      return await fn();
+    } finally {
+      running--;
+      waiting.shift()?.();
+    }
+  }
+
   async function authed(path: string, params: Record<string, string> = {}, keyOverride?: string): Promise<Json> {
     const key = keyOverride ?? (await getKey());
     if (!key) throw new ApiError('TMDB API key is not configured', 'TMDB', undefined, 'auth');
@@ -225,7 +241,7 @@ export function createTmdbClient(getKey: () => Promise<string | null>, cache: KV
     const trimmed = key.trim();
     if (trimmed.startsWith('eyJ')) headers.Authorization = `Bearer ${trimmed}`;
     else qs.set('api_key', trimmed);
-    return fetchJson('TMDB', `${BASE}${path}?${qs.toString()}`, { headers });
+    return limited(() => fetchJson('TMDB', `${BASE}${path}?${qs.toString()}`, { headers }));
   }
 
   // Identical requests already on their way (e.g. two Home rows wanting the same title) share one download.

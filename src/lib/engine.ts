@@ -711,11 +711,11 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
   // Pool for "Recommended for you": popular + well-rated on your services + recs from your favorites.
   tasks.push(safe(async () => {
     const [a, b] = await Promise.all([
-      runSearch({ ...base, minTmdb: 6.5, minVotes: 300 }, { pages: 2, profile }),
+      runSearch({ ...base, minTmdb: 6.5, minVotes: 300 }, { pages: 1, profile }),
       runSearch({ ...base, sort: 'tmdb_rating', minVotes: 1000 }, { pages: 1, profile }),
     ]);
     let pool = [...a.results, ...b.results];
-    const seeds = profile.liked.slice(0, 3);
+    const seeds = profile.liked.slice(0, 2);
     for (const s of seeds) {
       const [smt, sid] = s.key.split(':');
       const recs = await runSearch({ ...base, mediaType: smt as MediaType, similarTo: [{ mediaType: smt as MediaType, id: +sid, title: s.title }] }, { pages: 1, profile });
@@ -735,7 +735,7 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
   }
 
   tasks.push(safe(async () => {
-    const r = await runSearch({ ...base, sort: 'tmdb_rating', minVotes: 1500 }, { pages: 2, profile });
+    const r = await runSearch({ ...base, sort: 'tmdb_rating', minVotes: 1500 }, { pages: 1, profile });
     return { id: 'toprated', title: 'Top Rated on Your Services', subtitle: 'TMDB rating, 1,500+ votes', items: sortResults(r.results, 'tmdb_rating').slice(0, 20) };
   }));
 
@@ -750,7 +750,7 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
   }));
 
   tasks.push(safe(async () => {
-    const r = await runSearch({ ...base, minTmdb: 7.2, minVotes: 80, maxVotes: 1200, sort: 'tmdb_rating' }, { pages: 2, profile });
+    const r = await runSearch({ ...base, minTmdb: 7.2, minVotes: 80, maxVotes: 1200, sort: 'tmdb_rating' }, { pages: 1, profile });
     return { id: 'gems', title: 'Hidden Gems', subtitle: 'Highly rated, fewer votes', items: r.results.slice(0, 20) };
   }));
 
@@ -778,7 +778,7 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
   // The other kind (TV shows when your default is movies, and vice versa).
   const otherLabel = other === 'tv' ? 'Shows' : 'Movies';
   tasks.push(safe(async () => {
-    const r = await runSearch({ ...base, mediaType: other, minTmdb: 6.5, minVotes: 200 }, { pages: 2, profile });
+    const r = await runSearch({ ...base, mediaType: other, minTmdb: 6.5, minVotes: 200 }, { pages: 1, profile });
     return { id: 'other-recs', title: `${otherLabel} for You`, subtitle: other === 'tv' ? 'TV series on your services' : 'Movies on your services', items: sortResults(r.results).slice(0, 20) };
   }));
   tasks.push(safe(async () => {
