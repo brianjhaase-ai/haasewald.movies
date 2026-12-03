@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import React, { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import { getSettings, getSubscriptions, updateSettings } from '@/lib/db/repo';
 import { getSecret } from '@/lib/secrets';
@@ -94,7 +94,8 @@ function JoinFirst({ onJoined, initialCode }: { onJoined: () => void; initialCod
     if (!c) return setError('That code doesn’t look right. It has 20 letters and numbers.');
     setBusy(true);
     try {
-      await joinHousehold(c, name);
+      const { restored } = await joinHousehold(c, name);
+      if (restored) Alert.alert('Welcome back', `${restored} of your ratings and seen movies were restored from your household.`);
       if (await getSecret('tmdb')) onJoined();
       else setError('You joined, but nobody in the household has a TMDB key yet. Add one below.');
     } catch (e) {

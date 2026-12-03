@@ -71,18 +71,22 @@ export interface SharedItem {
   rating: number | null;
   thumb: -1 | 0 | 1;
   watched: boolean;
+  /** "Not for me" (only used to restore your own data after a reinstall). */
+  notInterested?: boolean;
 }
 
-/** Compact form: [m|t, id, title, rating, thumb, watched]. */
-type Row = [string, number, string, number | null, number, number];
+/** Compact form: [m|t, id, title, rating, thumb, watched, notInterested?]. Older apps ignore the 7th field. */
+type Row = [string, number, string, number | null, number, number] | [string, number, string, number | null, number, number, number];
 
 export function encodeSnapshot(users: UserTitle[]): string {
   const rows: Row[] = [];
   for (const u of users) {
     const watched = !!u.watched;
     const thumb = u.thumb ?? 0;
-    if (u.rating == null && thumb === 0 && !watched) continue;
-    rows.push([u.mediaType === 'tv' ? 't' : 'm', u.id, (u.title ?? '').slice(0, 120), u.rating ?? null, thumb, watched ? 1 : 0]);
+    const ni = !!u.notInterested;
+    if (u.rating == null && thumb === 0 && !watched && !ni) continue;
+    const row: Row = [u.mediaType === 'tv' ? 't' : 'm', u.id, (u.title ?? '').slice(0, 120), u.rating ?? null, thumb, watched ? 1 : 0];
+    rows.push(ni ? [...row, 1] as Row : row);
   }
   return JSON.stringify(rows);
 }
@@ -101,9 +105,44 @@ export function decodeSnapshot(s: unknown): SharedItem[] {
     if (!Array.isArray(r) || (r[0] !== 'm' && r[0] !== 't') || !Number.isInteger(r[1])) continue;
     const rating = typeof r[3] === 'number' && r[3] >= 1 && r[3] <= 10 ? Math.round(r[3]) : null;
     const thumb = r[4] === 1 || r[4] === -1 ? (r[4] as 1 | -1) : 0;
-    out.push({ mediaType: r[0] === 't' ? 'tv' : 'movie', id: r[1], title: typeof r[2] === 'string' ? r[2] : '', rating, thumb, watched: !!r[5] });
+    const item: SharedItem = { mediaType: r[0] === 't' ? 'tv' : 'movie', id: r[1], title: typeof r[2] === 'string' ? r[2] : '', rating, thumb, watched: !!r[5] };
+    if (r[6] === 1) item.notInterested = true;
+    out.push(item);
   }
   return out;
+}
+
+const sameName = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+export interface RemoteMemberLike {
+  name?: string;
+  t?: number;
+  snap?: string;
+}
+
+/**
+ * Which member entries to show as people on this phone. An entry with your own name is you on a
+ * reinstalled phone (an old sign-in), and if one name appears twice only the newest counts.
+ */
+export function visibleMembers(all: Record<string, RemoteMemberLike>, myUid: string, myName: string): [string, RemoteMemberLike][] {
+  const newest = new Map<string, [string, RemoteMemberLike]>();
+  for (const [id, m] of Object.entries(all)) {
+    if (id === myUid || !m || sameName(m.name, myName)) continue;
+    const k = (m.name || 'Family member').trim().toLowerCase();
+    const cur = newest.get(k);
+    if (!cur || (m.t ?? 0) > (cur[1].t ?? 0)) newest.set(k, [id, m]);
+  }
+  return [...newest.values()];
+}
+
+/** Your own data from an earlier install, found under your name in the household (newest entry). */
+export function previousSelf(all: Record<string, RemoteMemberLike>, myUid: string, myName: string): SharedItem[] {
+  let best: RemoteMemberLike | null = null;
+  for (const [id, m] of Object.entries(all)) {
+    if (id === myUid || !m || !sameName(m.name, myName)) continue;
+    if (!best || (m.t ?? 0) > (best.t ?? 0)) best = m;
+  }
+  return best ? decodeSnapshot(best.snap) : [];
 }
 
 // ---------------- Shared watchlist ----------------

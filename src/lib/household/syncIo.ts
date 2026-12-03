@@ -8,7 +8,7 @@ import { AppState } from 'react-native';
 import { applyRemoteMembers, getAllUserTitles, getSettings, removeRemotePeople, updateSettings, upsertUserTitle, type HouseholdSettings } from '../db/repo';
 import { emitChange, onChange } from '../events';
 import { fb, firebaseConfig, myUid, type FirebaseConfig } from './firebase';
-import { decodeSnapshot, encodeSnapshot, newHouseholdCode, parseRemoteWatchlist, planWatchlistMerge, remoteWatchItem, wlKey } from './model';
+import { decodeSnapshot, encodeSnapshot, newHouseholdCode, parseRemoteWatchlist, planWatchlistMerge, previousSelf, remoteWatchItem, visibleMembers, wlKey, type SharedItem } from './model';
 
 interface RemoteMember {
   name?: string;
@@ -64,26 +64,54 @@ export async function switchHousehold(code: string, myName: string): Promise<voi
   await joinHousehold(code, myName);
 }
 
-/** Join an existing household. Fails if nobody has used the code. */
-export async function joinHousehold(code: string, myName: string): Promise<{ members: number }> {
+/**
+ * Bring back your own ratings, seen marks and "Not for me" picks from an earlier install (they're in
+ * the household under your name). Only fills gaps: nothing already on this phone is overwritten.
+ */
+async function restoreMine(items: SharedItem[]): Promise<number> {
+  if (!items.length) return 0;
+  const local = new Map((await getAllUserTitles()).map((u) => [`${u.mediaType}:${u.id}`, u]));
+  let n = 0;
+  for (const it of items) {
+    const u = local.get(`${it.mediaType}:${it.id}`);
+    const patch: Parameters<typeof upsertUserTitle>[2] = { title: u?.title || it.title };
+    if (it.rating != null && u?.rating == null) patch.rating = it.rating;
+    if (it.thumb !== 0 && !u?.thumb) patch.thumb = it.thumb;
+    if (it.watched && !u?.watched) patch.watched = true;
+    if (it.notInterested && !u?.notInterested) patch.notInterested = true;
+    if (Object.keys(patch).length > 1) {
+      await upsertUserTitle(it.mediaType, it.id, patch);
+      n++;
+    }
+  }
+  return n;
+}
+
+/** Join an existing household. Fails if nobody has used the code. Returns how many titles were restored. */
+export async function joinHousehold(code: string, myName: string): Promise<{ members: number; restored: number }> {
   const existing = await membersOf(code);
+  const uid = await myUid(cfgOrThrow());
+  // Rejoining after a reinstall: your old entry still holds your ratings.
+  const restored = await restoreMine(previousSelf(existing as Record<string, RemoteMember>, uid, myName)).catch(() => 0);
   await updateSettings({ household: { code, myName: myName.trim(), knownWatchlist: [], lastSync: null, lastError: null } });
   await syncHousehold();
-  return { members: Object.keys(existing).length + 1 };
+  return { members: visibleMembers(existing as Record<string, RemoteMember>, uid, myName).length + 1, restored };
 }
 
 export async function leaveHousehold(): Promise<void> {
   const { household } = await getSettings();
   const cfg = firebaseConfig();
+  let pendingLeave: string | null = null;
   if (household && cfg) {
     try {
       const uid = await myUid(cfg);
       await fb.del(cfg, `${base(household.code)}/m/${uid}`);
     } catch {
-      // Offline: the others keep seeing your last ratings until you rejoin; nothing else to do.
+      // Offline: remove the entry the next time there's a connection.
+      pendingLeave = household.code;
     }
   }
-  await updateSettings({ household: null });
+  await updateSettings({ household: null, pendingLeave });
   await removeRemotePeople();
   lastApplied = '';
 }
@@ -112,7 +140,18 @@ async function doSync(): Promise<void> {
   const settings = await getSettings();
   const hh = settings.household;
   const cfg = firebaseConfig();
-  if (!hh || !cfg) return;
+  if (!cfg) return;
+  if (settings.pendingLeave && settings.pendingLeave !== hh?.code) {
+    try {
+      await fb.del(cfg, `${base(settings.pendingLeave)}/m/${await myUid(cfg)}`);
+      await updateSettings({ pendingLeave: null });
+    } catch {
+      // Still offline; try again next time.
+    }
+  } else if (settings.pendingLeave) {
+    await updateSettings({ pendingLeave: null }); // rejoined the same household: keep the entry
+  }
+  if (!hh) return;
   // Re-read before saving: the person may have left (or switched) household while this sync ran.
   const save = async (patch: Partial<HouseholdSettings>) => {
     const now = (await getSettings()).household;
@@ -124,7 +163,7 @@ async function doSync(): Promise<void> {
 
     applying = true;
     // Other members' ratings and seen marks.
-    const others = Object.entries(remote.m ?? {}).filter(([id]) => id !== uid);
+    const others = visibleMembers(remote.m ?? {}, uid, hh.myName);
     // Rewriting everyone's ratings is only needed when someone's data actually changed.
     const stamp = `${hh.code}|${others.map(([id, m]) => `${id}:${m?.name}:${m?.t}`).sort().join(',')}`;
     if (stamp !== lastApplied) {

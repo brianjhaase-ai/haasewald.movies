@@ -21,6 +21,8 @@ export interface AppSettings {
   household: HouseholdSettings | null;
   /** Titles marked "Haven't seen it" in Mark What You've Seen, so they aren't shown again. */
   quickrateHidden: string[];
+  /** Household this phone left while offline; its entry is removed on the next connection. */
+  pendingLeave: string | null;
 }
 
 export interface HouseholdSettings {
@@ -48,6 +50,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onboarded: false,
   household: null,
   quickrateHidden: [],
+  pendingLeave: null,
 };
 
 let settingsCache: AppSettings | null = null;

@@ -209,8 +209,8 @@ function NoHousehold({ initialCode, startForInvite, onStarted }: { initialCode?:
       } else {
         const c = parseCode(code);
         if (!c) throw new Error('That code doesn’t look right. It has 20 letters and numbers, like ABCD-EFGH-JKMN-PQRS-TUVW.');
-        await joinHousehold(c, myName);
-        Alert.alert('You’re in', 'Ratings, seen movies and the watchlist are now shared with your household.');
+        const { restored } = await joinHousehold(c, myName);
+        Alert.alert('You’re in', `Ratings, seen movies and the watchlist are now shared with your household.${restored ? `\n\nWelcome back: ${restored} of your ratings and seen movies were restored.` : ''}`);
       }
     } catch (e) {
       setError((e as Error).message);

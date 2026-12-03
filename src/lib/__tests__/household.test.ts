@@ -1,4 +1,4 @@
-import { CODE_ALPHABET, codeFromClipboard, decodeSnapshot, encodeSnapshot, familyRating, formatCode, joinLink, newHouseholdCode, parseCode, parseRemoteWatchlist, planWatchlistMerge, type SharedWatchItem } from '../household/model';
+import { CODE_ALPHABET, codeFromClipboard, previousSelf, visibleMembers, decodeSnapshot, encodeSnapshot, familyRating, formatCode, joinLink, newHouseholdCode, parseCode, parseRemoteWatchlist, planWatchlistMerge, type SharedWatchItem } from '../household/model';
 import type { UserTitle } from '../types';
 
 const bytes = (seed: number) => (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + seed * 11) % 256);
@@ -79,5 +79,29 @@ describe('family rating', () => {
     expect(familyRating([8, null, 7, 9])).toEqual({ avg: 8, count: 3 });
     expect(familyRating([7, 8])).toEqual({ avg: 7.5, count: 2 });
     expect(familyRating([9, null])).toBeNull();
+  });
+});
+
+describe('reinstall safety', () => {
+  const snap = (rows: unknown[]) => JSON.stringify(rows);
+  const all = {
+    me: { name: 'Brian', t: 30, snap: snap([]) },
+    oldMe: { name: 'brian ', t: 10, snap: snap([['m', 1, 'Heat', 9, 1, 1], ['m', 2, 'Cats', null, -1, 0, 1]]) },
+    jenOld: { name: 'Jen', t: 5, snap: snap([]) },
+    jenNew: { name: 'Jen', t: 20, snap: snap([['m', 3, 'Up', 8, 1, 1]]) },
+  };
+  test('old entries under your own name are not shown as other people; duplicates keep the newest', () => {
+    expect(visibleMembers(all, 'me', 'Brian').map(([id]) => id)).toEqual(['jenNew']);
+  });
+  test('your previous install’s ratings, seen marks and Not for me are found under your name', () => {
+    expect(previousSelf(all, 'me', 'Brian')).toEqual([
+      { mediaType: 'movie', id: 1, title: 'Heat', rating: 9, thumb: 1, watched: true },
+      { mediaType: 'movie', id: 2, title: 'Cats', rating: null, thumb: -1, watched: false, notInterested: true },
+    ]);
+    expect(previousSelf(all, 'me', 'Someone else')).toEqual([]);
+  });
+  test('Not for me survives the snapshot round trip', () => {
+    const s = encodeSnapshot([{ mediaType: 'movie', id: 7, title: 'X', notInterested: true } as never]);
+    expect(decodeSnapshot(s)).toEqual([{ mediaType: 'movie', id: 7, title: 'X', rating: null, thumb: 0, watched: false, notInterested: true }]);
   });
 });

@@ -6,6 +6,8 @@ Version 0.1.17: invites that just work
 - If you open an invite while already in another household, the app offers to switch.
 - Household sync now runs every two minutes while the app is open, so new members show up on their own.
 - "Both of us" now means you and the family member on their own phone.
+- Reinstalling no longer loses your ratings: rejoin your household with the same name and your ratings, seen movies and Not for me picks come back (the watchlist is shared anyway).
+- No more duplicate people after a reinstall, and leaving a household while offline finishes once you're back online.
 - Fixes: a sync could undo "Leave household"; a quick double tap in Pick for me skipped two picks.
 
 Version 0.1.16: Not for me
