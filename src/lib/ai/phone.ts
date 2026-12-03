@@ -4,14 +4,14 @@
  * way as before: only real titles from the candidate list, only known genres, traits and features.
  * When it isn't on the phone, or its answer can't be read, the app falls back to its own reader.
  */
-import { OnDeviceAi, type PhoneAiStatus } from '../../../modules/on-device-ai';
+import { OnDeviceAi, type PhoneAiDetails, type PhoneAiStatus } from '../../../modules/on-device-ai';
 import type { ScoredTitle } from '../engine';
 import { ASPECTS } from '../recommend/features';
 import type { Profile } from '../recommend/profile';
 import { GENRE_NAMES, type Intent } from '../search/intent';
 import { profileSummary, validatePicks, type AiPick, type ProfileAnalysis } from './assistant';
 
-export type { PhoneAiStatus };
+export type { PhoneAiDetails, PhoneAiStatus };
 
 /** Most picks the phone's AI chooses in one go (its answers are short); local ranking fills the rest. */
 export const PHONE_MAX_PICKS = 5;
@@ -23,6 +23,29 @@ export async function phoneAiStatus(): Promise<PhoneAiStatus> {
     return await OnDeviceAi.status();
   } catch {
     return 'unavailable';
+  }
+}
+
+/** What the phone said about its AI, for the AI Assistant card. Null when the app has no native part. */
+export async function phoneAiDetails(): Promise<PhoneAiDetails | null> {
+  if (!OnDeviceAi) return null;
+  try {
+    return await OnDeviceAi.details();
+  } catch (e) {
+    return { status: 'unavailable', code: -1, error: e instanceof Error ? e.message : String(e), aicore: 'unknown', device: 'unknown' };
+  }
+}
+
+/** Asks Android to fetch its AI again (if it can) and returns what happened, in plain words. */
+export async function phoneAiRetry(): Promise<string> {
+  if (!OnDeviceAi) return 'This copy of the app has no connection to the phone’s AI.';
+  try {
+    const r = await OnDeviceAi.download();
+    if (r === 'available') return 'The phone’s AI is ready.';
+    if (r.startsWith('failed:')) return `Android said: ${r.slice(7).trim()}`;
+    return `The phone’s AI is ${r}.`;
+  } catch (e) {
+    return `Android said: ${e instanceof Error ? e.message : String(e)}`;
   }
 }
 

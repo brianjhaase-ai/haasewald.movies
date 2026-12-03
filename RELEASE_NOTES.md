@@ -1,3 +1,8 @@
+Version 0.1.26: phone AI check
+
+- Profile › AI Assistant now shows what the phone says about its built-in AI (its answer, the reason, the AICore version and the phone model), with a Try again button, whenever the phone's AI isn't ready.
+- The release build keeps Google's on-device AI library intact.
+
 Version 0.1.25: fewer tabs
 
 - The Diary tab is gone. To find something you've seen, use Search with the "Seen" chip; to change a rating or undo "Not for me", open the title.

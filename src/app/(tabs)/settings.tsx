@@ -9,10 +9,50 @@ import { clearCache } from '@/lib/db';
 import { displayServiceName } from '@/lib/providers';
 import { getSecret } from '@/lib/secrets';
 import { currentVersion } from '@/lib/updatesIo';
-import { Card, Chip, SectionTitle, ToggleRow, type IconName } from '@/ui/components';
+import { Button, Card, Chip, SectionTitle, ToggleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
-import { phoneAiStatus, type PhoneAiStatus } from '@/lib/ai/phone';
+import { phoneAiDetails, phoneAiRetry, phoneAiStatus, type PhoneAiDetails, type PhoneAiStatus } from '@/lib/ai/phone';
 import { C, S, T } from '@/ui/theme';
+
+function codeWords(code: number): string {
+  return code === 0 ? 'not available (0)' : code === 1 ? 'can be downloaded (1)' : code === 2 ? 'downloading (2)' : code === 3 ? 'ready (3)' : 'no answer (error)';
+}
+
+/** What the phone said about its AI, with a Try again button, while it isn't ready. */
+function PhoneAiDiagnostics() {
+  const [details, setDetails] = React.useState<PhoneAiDetails | null | undefined>(undefined);
+  const [busy, setBusy] = React.useState(false);
+  const [result, setResult] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    phoneAiDetails().then(setDetails);
+  }, []);
+  const retry = async () => {
+    setBusy(true);
+    setResult(null);
+    const r = await phoneAiRetry();
+    setResult(r);
+    setDetails(await phoneAiDetails());
+    setBusy(false);
+  };
+  if (details === undefined) return null;
+  return (
+    <View style={{ marginTop: 10 }}>
+      <Text style={[T.small, { marginBottom: 2 }]}>What the phone says</Text>
+      {details ? (
+        <>
+          <Text style={T.small} selectable>Answer: {codeWords(details.code)}</Text>
+          {details.error ? <Text style={T.small} selectable>Reason: {details.error}</Text> : null}
+          <Text style={T.small} selectable>AICore version: {details.aicore}</Text>
+          <Text style={T.small} selectable>Phone: {details.device}</Text>
+        </>
+      ) : (
+        <Text style={T.small}>This copy of the app has no connection to the phone’s AI.</Text>
+      )}
+      {result ? <Text style={[T.small, { marginTop: 6, color: C.text }]} selectable>{result}</Text> : null}
+      <Button label="Try again" icon="refresh-outline" kind="secondary" loading={busy} onPress={retry} style={{ marginTop: 10 }} />
+    </View>
+  );
+}
 
 function phoneAiHelp(s: PhoneAiStatus, hasKey: boolean): string {
   if (s === 'available') return 'Uses your phone’s built-in AI: free, private, works offline.';
@@ -74,6 +114,7 @@ export default function Settings() {
         <Card style={{ marginBottom: 8 }}>
           <Text style={[T.h3, { marginBottom: 4 }]}>AI Assistant</Text>
           <ToggleRow label="Use AI for “Ask” and the taste review" help={phoneAiHelp(d.phoneAi, d.keys.ai)} value={d.settings.aiEnabled} onChange={(v) => updateSettings({ aiEnabled: v })} />
+          {d.phoneAi !== 'available' ? <PhoneAiDiagnostics /> : null}
           {d.phoneAi === 'unavailable' && d.keys.ai ? (
           <>
           <Text style={[T.small, { marginTop: 10, marginBottom: 6 }]}>Model</Text>
