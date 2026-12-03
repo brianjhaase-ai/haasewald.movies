@@ -19,6 +19,8 @@ export interface AppSettings {
   onboarded: boolean;
   /** Household shared across phones (null when this phone isn't in one). */
   household: HouseholdSettings | null;
+  /** Titles marked "Haven't seen it" in Mark What You've Seen, so they aren't shown again. */
+  quickrateHidden: string[];
 }
 
 export interface HouseholdSettings {
@@ -45,6 +47,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hideWatched: true,
   onboarded: false,
   household: null,
+  quickrateHidden: [],
 };
 
 let settingsCache: AppSettings | null = null;

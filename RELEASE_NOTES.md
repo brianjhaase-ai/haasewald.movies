@@ -6,3 +6,4 @@ Version 0.1.15: the Family Feature look
 - Shorter invite message: an install link and, if you have a household, a join link.
 - Family members are never asked for API keys: a new phone takes them from the family automatically (after the owner's phone has opened this version once).
 - An invite link opens straight to joining the household.
+- Mark What You've Seen: pick a genre, search for titles by name, and the list keeps loading as you scroll (it never runs out, and "Haven't seen it" is remembered).
