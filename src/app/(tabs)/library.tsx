@@ -62,7 +62,8 @@ export default function Library() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: insets.top + 8 }}>
-      <Text style={[T.h1, { paddingHorizontal: S.pad }]}>Seen</Text>
+      <Text style={[T.h1, { paddingHorizontal: S.pad }]}>Diary</Text>
+      <Text style={[T.body, { paddingHorizontal: S.pad, marginTop: 4 }]}>Everything you’ve seen and rated. Your ratings shape your picks.</Text>
       {stats && (
         <Text style={[T.small, { paddingHorizontal: S.pad, marginTop: 4 }]}>
           {stats.seen} seen · {stats.rated} rated · average {stats.avg}/10

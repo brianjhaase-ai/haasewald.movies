@@ -291,7 +291,7 @@ describe('key flows', () => {
     expect(u.watched).toBe(true);
   });
 
-  test('Seen it? button on a search result marks it seen, and it shows in the Seen tab', async () => {
+  test('Seen it? button on a search result marks it seen, and it shows in the Diary tab', async () => {
     const Search = require('@/app/(tabs)/search').default;
     await render(<Search />);
     await waitFor(() => expect(screen.getAllByText('Seen it?').length).toBeGreaterThan(0));

@@ -3,6 +3,7 @@ Version 0.1.23: leaving soon and family stats
 - Leaving soon: titles on your watchlist that are about to leave your streaming services. Home shows a card when something leaves within two weeks, the Watchlist marks each one ("Leaves Netflix in 5 days"), and title pages show the date. Needs the Streaming Availability key.
 - Family stats (Home or Profile): what each of you watched this month, favorite genres, how often you agree, the titles you both loved and the ones you disagreed on.
 - The data line at the bottom of Home now mentions Streaming Availability when it's being used.
+- The Seen tab is now called Diary: everything you've seen and rated, with a line explaining that your ratings shape your picks.
 
 Version 0.1.22: smoother and smaller
 
