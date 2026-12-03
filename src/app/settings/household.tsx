@@ -17,7 +17,7 @@ export default function Household() {
   const q = useAsync(
     async () => ({ people: await getPeople(), ratings: await getPersonRatings(), hh: (await getSettings()).household }),
     [],
-    ['profile', 'user', 'restore', 'settings'],
+    ['profile', 'user', 'restore', 'settings', 'household'],
   );
   const [name, setName] = useState('');
   const [editing, setEditing] = useState<number | null>(null);

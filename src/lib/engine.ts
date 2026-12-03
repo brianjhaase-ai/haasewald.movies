@@ -97,7 +97,8 @@ export async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T, i: nu
 
 let ctxCache: Ctx | null = null;
 let ctxGen = 0; // bumps on every data change, so a load that started before a change isn't cached
-onChange(() => {
+onChange((topic) => {
+  if (topic === 'household' || topic === 'searches') return; // nothing recommendations depend on
   ctxCache = null;
   ctxGen++;
 });
@@ -122,13 +123,19 @@ export async function loadCtx(): Promise<Ctx> {
   });
   const profile = buildProfile(entries, overrides);
   const personRatings = new Map<string, PersonRating[]>();
+  const byPerson = new Map<number, PersonRating[]>();
   for (const r of ratings) {
     const k = keyOf(r);
-    personRatings.set(k, [...(personRatings.get(k) ?? []), r]);
+    const list = personRatings.get(k);
+    if (list) list.push(r);
+    else personRatings.set(k, [r]);
+    const pl = byPerson.get(r.personId);
+    if (pl) pl.push(r);
+    else byPerson.set(r.personId, [r]);
   }
   const personProfiles = new Map<number, Profile>();
   for (const p of people) {
-    const mine = ratings.filter((r) => r.personId === p.id);
+    const mine = byPerson.get(p.id) ?? [];
     personProfiles.set(
       p.id,
       buildProfile(

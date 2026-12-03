@@ -19,7 +19,7 @@ export default function Setup() {
   const state = useAsync(
     async () => ({ tmdb: !!(await getSecret('tmdb')), subs: (await getSubscriptions()).length, inHousehold: !!(await getSettings()).household }),
     [],
-    ['keys', 'subscriptions', 'settings'],
+    ['keys', 'subscriptions', 'settings', 'household'],
   );
   // Offer to join on either step: with the family's shared keys a new phone skips step 1 entirely.
   const joinCard = syncAvailable() && state.data && !state.data.inHousehold ? <JoinFirst onJoined={() => setStep(2)} initialCode={params.code} /> : null;

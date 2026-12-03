@@ -1,5 +1,5 @@
 /** Tiny change bus so screens can refresh after data changes elsewhere. */
-export type ChangeTopic = 'settings' | 'subscriptions' | 'user' | 'profile' | 'searches' | 'keys' | 'restore';
+export type ChangeTopic = 'settings' | 'subscriptions' | 'user' | 'profile' | 'searches' | 'keys' | 'restore' | 'household';
 
 type Listener = (topic: ChangeTopic) => void;
 const listeners = new Set<Listener>();

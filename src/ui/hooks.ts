@@ -40,9 +40,19 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[], topics: Chang
 
   useEffect(() => {
     if (!topics.length) return;
-    return onChange((t) => {
-      if (topics.includes(t)) setTick((x) => x + 1);
+    // A burst of changes (a restore, an import, a household sync) reloads once, not once per change.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const off = onChange((t) => {
+      if (!topics.includes(t) || timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        setTick((x) => x + 1);
+      }, 120);
     });
+    return () => {
+      off();
+      if (timer) clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topics.join(',')]);
 

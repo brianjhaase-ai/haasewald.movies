@@ -74,6 +74,8 @@ export async function getSettings(): Promise<AppSettings> {
   return s;
 }
 
+const QUIET_KEYS = new Set(['household', 'pendingLeave', 'quickrateHidden']);
+
 export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
   const db = await getDb();
   const cur = await getSettings();
@@ -82,7 +84,9 @@ export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSe
     await db.runAsync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', k, JSON.stringify(v));
   }
   settingsCache = next;
-  emitChange('settings');
+  // Household sync bookkeeping (last synced, etc.) changes every couple of minutes; it must not make
+  // Home and other screens rebuild, so it gets its own topic.
+  emitChange(Object.keys(patch).every((k) => QUIET_KEYS.has(k)) ? 'household' : 'settings');
   return next;
 }
 

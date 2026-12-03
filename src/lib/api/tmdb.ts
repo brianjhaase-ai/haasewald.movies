@@ -199,24 +199,46 @@ export function createTmdbClient(getKey: () => Promise<string | null>, cache: KV
     return fetchJson('TMDB', `${BASE}${path}?${qs.toString()}`, { headers });
   }
 
-  async function cached<T>(key: string, maxAge: number, fn: () => Promise<T>, force = false): Promise<T> {
+  // Identical requests already on their way (e.g. two Home rows wanting the same title) share one download.
+  const inflight = new Map<string, Promise<{ data: unknown; fetchedAt: number }>>();
+
+  async function cachedAt<T>(key: string, maxAge: number, fn: () => Promise<T>, force = false): Promise<{ data: T; fetchedAt: number }> {
     if (!force) {
       const hit = await cache.get<T>(key, maxAge);
-      if (hit) return hit.data;
+      if (hit) return hit;
+      const pending = inflight.get(key);
+      if (pending) return pending as Promise<{ data: T; fetchedAt: number }>;
     }
-    try {
-      const data = await fn();
-      await cache.set(key, data);
-      return data;
-    } catch (e) {
-      // Offline fallback: serve stale cache (any age) if we have it.
-      if (e instanceof ApiError && (e.kind === 'network' || e.kind === 'quota')) {
-        const stale = await cache.get<T>(key, Number.MAX_SAFE_INTEGER);
-        if (stale) return stale.data;
+    const p = (async () => {
+      try {
+        const data = await fn();
+        await cache.set(key, data);
+        return { data, fetchedAt: Date.now() };
+      } catch (e) {
+        // Offline fallback: serve stale cache (any age) if we have it.
+        if (e instanceof ApiError && (e.kind === 'network' || e.kind === 'quota')) {
+          const stale = await cache.get<T>(key, Number.MAX_SAFE_INTEGER);
+          if (stale) return stale;
+        }
+        throw e;
       }
-      throw e;
+    })();
+    inflight.set(key, p);
+    try {
+      return await p;
+    } finally {
+      inflight.delete(key);
     }
   }
+
+  async function cached<T>(key: string, maxAge: number, fn: () => Promise<T>, force = false): Promise<T> {
+    return (await cachedAt(key, maxAge, fn, force)).data;
+  }
+
+  // Parsed title details kept in memory: lists ask for the same titles again and again, and each
+  // stored response is large. Bounded so memory stays small.
+  const detailMemo = new Map<string, { at: number; value: { detail: TitleDetail; availability: RawAvailability } }>();
+  const MEMO_MAX = 400;
 
   const paged = (json: Json, type?: MediaType): PagedResult<TitleSummary> => ({
     page: json.page ?? 1,
@@ -262,23 +284,24 @@ export function createTmdbClient(getKey: () => Promise<string | null>, cache: KV
         mediaType === 'movie'
           ? 'credits,keywords,external_ids,videos,release_dates,watch/providers'
           : 'credits,keywords,external_ids,videos,content_ratings,watch/providers';
-      const raw = await cached(
-        `tmdb:detail:${mediaType}:${id}`,
-        DAY,
-        () => authed(`/${mediaType}/${id}`, { append_to_response: append }),
-        opts?.force,
-      );
-      const hit = await cache.get<Json>(`tmdb:detail:${mediaType}:${id}`, Number.MAX_SAFE_INTEGER);
-      return {
+      const key = `tmdb:detail:${mediaType}:${id}`;
+      const memoKey = `${key}:${region}`;
+      const memo = detailMemo.get(memoKey);
+      if (memo && !opts?.force && Date.now() - memo.at < DAY) return memo.value;
+      const { data: raw, fetchedAt } = await cachedAt<Json>(key, DAY, () => authed(`/${mediaType}/${id}`, { append_to_response: append }), opts?.force);
+      const value = {
         detail: normalizeDetail(raw, mediaType, region),
-        availability: normalizeProviders(raw['watch/providers'], region, hit?.fetchedAt ?? Date.now()),
+        availability: normalizeProviders(raw['watch/providers'], region, fetchedAt),
       };
+      detailMemo.delete(memoKey);
+      detailMemo.set(memoKey, { at: fetchedAt, value });
+      if (detailMemo.size > MEMO_MAX) detailMemo.delete(detailMemo.keys().next().value as string);
+      return value;
     },
     async watchProviders(mediaType, id, region, opts) {
       const key = `tmdb:providers-for:${mediaType}:${id}`;
-      const raw = await cached(key, DAY, () => authed(`/${mediaType}/${id}/watch/providers`), opts?.force);
-      const hit = await cache.get<Json>(key, Number.MAX_SAFE_INTEGER);
-      return normalizeProviders(raw, region, hit?.fetchedAt ?? Date.now());
+      const { data: raw, fetchedAt } = await cachedAt<Json>(key, DAY, () => authed(`/${mediaType}/${id}/watch/providers`), opts?.force);
+      return normalizeProviders(raw, region, fetchedAt);
     },
     recommendations: (mediaType, id, page = 1) =>
       cached(`tmdb:recs:${mediaType}:${id}:${page}`, 3 * DAY, async () =>

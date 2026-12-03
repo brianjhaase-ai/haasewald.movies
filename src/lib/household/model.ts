@@ -73,22 +73,53 @@ export interface SharedItem {
   watched: boolean;
   /** "Not for me" (only used to restore your own data after a reinstall). */
   notInterested?: boolean;
+  /** Taste tags like "great-acting" (only used to restore your own data after a reinstall). */
+  tags?: string[];
 }
 
-/** Compact form: [m|t, id, title, rating, thumb, watched, notInterested?]. Older apps ignore the 7th field. */
-type Row = [string, number, string, number | null, number, number] | [string, number, string, number | null, number, number, number];
+/**
+ * Compact form: [m|t, id, title, rating, thumb, watched, notInterested?, tags?]. Older apps ignore
+ * fields past the 6th and rows that aren't m/t, which is how your streaming services ride along
+ * (one 's' row) so a reinstall can bring them back. Private notes are never included.
+ */
+type Row = (string | number | null | string[] | [number, string, number][])[];
 
-export function encodeSnapshot(users: UserTitle[]): string {
+export interface SharedService {
+  providerId: number;
+  name: string;
+  isChannel: boolean;
+}
+
+export function encodeSnapshot(users: UserTitle[], services: SharedService[] = []): string {
   const rows: Row[] = [];
   for (const u of users) {
     const watched = !!u.watched;
     const thumb = u.thumb ?? 0;
     const ni = !!u.notInterested;
+    const tags = (u.tags ?? []).filter((t) => typeof t === 'string').slice(0, 12);
     if (u.rating == null && thumb === 0 && !watched && !ni) continue;
     const row: Row = [u.mediaType === 'tv' ? 't' : 'm', u.id, (u.title ?? '').slice(0, 120), u.rating ?? null, thumb, watched ? 1 : 0];
-    rows.push(ni ? [...row, 1] as Row : row);
+    if (ni || tags.length) row.push(ni ? 1 : 0);
+    if (tags.length) row.push(tags);
+    rows.push(row);
   }
+  if (services.length) rows.push(['s', 0, '', null, 0, 0, 0, services.slice(0, 60).map((x) => [x.providerId, x.name.slice(0, 60), x.isChannel ? 1 : 0] as [number, string, number])]);
   return JSON.stringify(rows);
+}
+
+/** The streaming services stored in a snapshot (your own, from an earlier install). */
+export function decodeServices(s: unknown): SharedService[] {
+  if (typeof s !== 'string') return [];
+  try {
+    const rows = JSON.parse(s);
+    const row = Array.isArray(rows) ? rows.find((r) => Array.isArray(r) && r[0] === 's') : null;
+    if (!row || !Array.isArray(row[7])) return [];
+    return (row[7] as unknown[])
+      .filter((x): x is [number, string, number] => Array.isArray(x) && Number.isInteger(x[0]) && typeof x[1] === 'string')
+      .map((x) => ({ providerId: x[0], name: x[1], isChannel: x[2] === 1 }));
+  } catch {
+    return [];
+  }
 }
 
 export function decodeSnapshot(s: unknown): SharedItem[] {
@@ -107,6 +138,10 @@ export function decodeSnapshot(s: unknown): SharedItem[] {
     const thumb = r[4] === 1 || r[4] === -1 ? (r[4] as 1 | -1) : 0;
     const item: SharedItem = { mediaType: r[0] === 't' ? 'tv' : 'movie', id: r[1], title: typeof r[2] === 'string' ? r[2] : '', rating, thumb, watched: !!r[5] };
     if (r[6] === 1) item.notInterested = true;
+    if (Array.isArray(r[7])) {
+      const tags = (r[7] as unknown[]).filter((t): t is string => typeof t === 'string' && t.length <= 40).slice(0, 12);
+      if (tags.length) item.tags = tags;
+    }
     out.push(item);
   }
   return out;
@@ -136,13 +171,13 @@ export function visibleMembers(all: Record<string, RemoteMemberLike>, myUid: str
 }
 
 /** Your own data from an earlier install, found under your name in the household (newest entry). */
-export function previousSelf(all: Record<string, RemoteMemberLike>, myUid: string, myName: string): SharedItem[] {
+export function previousSelf(all: Record<string, RemoteMemberLike>, myUid: string, myName: string): { items: SharedItem[]; services: SharedService[] } {
   let best: RemoteMemberLike | null = null;
   for (const [id, m] of Object.entries(all)) {
     if (id === myUid || !m || !sameName(m.name, myName)) continue;
     if (!best || (m.t ?? 0) > (best.t ?? 0)) best = m;
   }
-  return best ? decodeSnapshot(best.snap) : [];
+  return best ? { items: decodeSnapshot(best.snap), services: decodeServices(best.snap) } : { items: [], services: [] };
 }
 
 // ---------------- Shared watchlist ----------------

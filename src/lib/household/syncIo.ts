@@ -5,10 +5,10 @@
  */
 import * as Crypto from 'expo-crypto';
 import { AppState } from 'react-native';
-import { applyRemoteMembers, getAllUserTitles, getSettings, removeRemotePeople, updateSettings, upsertUserTitle, type HouseholdSettings } from '../db/repo';
+import { applyRemoteMembers, getAllUserTitles, getSettings, getSubscriptions, removeRemotePeople, setSubscribed, updateSettings, upsertUserTitle, type HouseholdSettings } from '../db/repo';
 import { emitChange, onChange } from '../events';
 import { fb, firebaseConfig, myUid, type FirebaseConfig } from './firebase';
-import { decodeSnapshot, encodeSnapshot, newHouseholdCode, parseRemoteWatchlist, planWatchlistMerge, previousSelf, remoteWatchItem, visibleMembers, wlKey, type SharedItem } from './model';
+import { decodeSnapshot, encodeSnapshot, newHouseholdCode, parseRemoteWatchlist, planWatchlistMerge, previousSelf, remoteWatchItem, visibleMembers, wlKey, type SharedItem, type SharedService } from './model';
 
 interface RemoteMember {
   name?: string;
@@ -35,7 +35,7 @@ function cfgOrThrow(): FirebaseConfig {
 
 async function writeMe(cfg: FirebaseConfig, code: string, name: string): Promise<string> {
   const uid = await myUid(cfg);
-  const snap = encodeSnapshot(await getAllUserTitles());
+  const snap = encodeSnapshot(await getAllUserTitles(), await getSubscriptions());
   await fb.put(cfg, `${base(code)}/m/${uid}`, { name: name.slice(0, 40), t: Date.now(), snap });
   return uid;
 }
@@ -65,24 +65,31 @@ export async function switchHousehold(code: string, myName: string): Promise<voi
 }
 
 /**
- * Bring back your own ratings, seen marks and "Not for me" picks from an earlier install (they're in
- * the household under your name). Only fills gaps: nothing already on this phone is overwritten.
+ * Bring back your own ratings, seen marks, "Not for me" picks, taste tags and streaming services from
+ * an earlier install (they're in the household under your name). Only fills gaps: nothing already on
+ * this phone is overwritten or removed.
  */
-async function restoreMine(items: SharedItem[]): Promise<number> {
-  if (!items.length) return 0;
-  const local = new Map((await getAllUserTitles()).map((u) => [`${u.mediaType}:${u.id}`, u]));
+async function restoreMine(prev: { items: SharedItem[]; services: SharedService[] }): Promise<number> {
   let n = 0;
-  for (const it of items) {
-    const u = local.get(`${it.mediaType}:${it.id}`);
-    const patch: Parameters<typeof upsertUserTitle>[2] = { title: u?.title || it.title };
-    if (it.rating != null && u?.rating == null) patch.rating = it.rating;
-    if (it.thumb !== 0 && !u?.thumb) patch.thumb = it.thumb;
-    if (it.watched && !u?.watched) patch.watched = true;
-    if (it.notInterested && !u?.notInterested) patch.notInterested = true;
-    if (Object.keys(patch).length > 1) {
-      await upsertUserTitle(it.mediaType, it.id, patch);
-      n++;
+  if (prev.items.length) {
+    const local = new Map((await getAllUserTitles()).map((u) => [`${u.mediaType}:${u.id}`, u]));
+    for (const it of prev.items) {
+      const u = local.get(`${it.mediaType}:${it.id}`);
+      const patch: Parameters<typeof upsertUserTitle>[2] = { title: u?.title || it.title };
+      if (it.rating != null && u?.rating == null) patch.rating = it.rating;
+      if (it.thumb !== 0 && !u?.thumb) patch.thumb = it.thumb;
+      if (it.watched && !u?.watched) patch.watched = true;
+      if (it.notInterested && !u?.notInterested) patch.notInterested = true;
+      if (it.tags?.length && !u?.tags?.length) patch.tags = it.tags;
+      if (Object.keys(patch).length > 1) {
+        await upsertUserTitle(it.mediaType, it.id, patch);
+        n++;
+      }
     }
+  }
+  if (prev.services.length) {
+    const have = new Set((await getSubscriptions()).map((x) => x.providerId));
+    for (const sv of prev.services) if (!have.has(sv.providerId)) await setSubscribed({ ...sv, logoPath: null }, true);
   }
   return n;
 }
@@ -166,7 +173,9 @@ async function doSync(): Promise<void> {
     const others = visibleMembers(remote.m ?? {}, uid, hh.myName);
     // Rewriting everyone's ratings is only needed when someone's data actually changed.
     const stamp = `${hh.code}|${others.map(([id, m]) => `${id}:${m?.name}:${m?.t}`).sort().join(',')}`;
+    let changed = false;
     if (stamp !== lastApplied) {
+      changed = true;
       await applyRemoteMembers(others.map(([id, m]) => ({ uid: id, name: (m?.name || 'Family member').slice(0, 40), items: decodeSnapshot(m?.snap) })));
       lastApplied = stamp;
     }
@@ -190,8 +199,9 @@ async function doSync(): Promise<void> {
     for (const k of plan.deleteRemote) await fb.del(cfg, `${base(hh.code)}/wl/${k}`);
 
     await save({ knownWatchlist: plan.known, lastSync: new Date().toISOString(), lastError: null });
-    emitChange('profile');
-    emitChange('user');
+    // Only tell the screens to refresh when the others' data or the watchlist actually changed.
+    if (changed) emitChange('profile');
+    if (plan.addLocal.length || plan.removeLocal.length) emitChange('user');
   } catch (e) {
     await save({ lastError: (e as Error).message }).catch(() => {});
     throw e;

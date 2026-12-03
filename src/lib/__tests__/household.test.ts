@@ -1,4 +1,4 @@
-import { CODE_ALPHABET, codeFromClipboard, previousSelf, visibleMembers, decodeSnapshot, encodeSnapshot, familyRating, formatCode, joinLink, newHouseholdCode, parseCode, parseRemoteWatchlist, planWatchlistMerge, type SharedWatchItem } from '../household/model';
+import { CODE_ALPHABET, codeFromClipboard, decodeServices, previousSelf, visibleMembers, decodeSnapshot, encodeSnapshot, familyRating, formatCode, joinLink, newHouseholdCode, parseCode, parseRemoteWatchlist, planWatchlistMerge, type SharedWatchItem } from '../household/model';
 import type { UserTitle } from '../types';
 
 const bytes = (seed: number) => (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + seed * 11) % 256);
@@ -94,14 +94,23 @@ describe('reinstall safety', () => {
     expect(visibleMembers(all, 'me', 'Brian').map(([id]) => id)).toEqual(['jenNew']);
   });
   test('your previous install’s ratings, seen marks and Not for me are found under your name', () => {
-    expect(previousSelf(all, 'me', 'Brian')).toEqual([
+    expect(previousSelf(all, 'me', 'Brian').items).toEqual([
       { mediaType: 'movie', id: 1, title: 'Heat', rating: 9, thumb: 1, watched: true },
       { mediaType: 'movie', id: 2, title: 'Cats', rating: null, thumb: -1, watched: false, notInterested: true },
     ]);
-    expect(previousSelf(all, 'me', 'Someone else')).toEqual([]);
+    expect(previousSelf(all, 'me', 'Someone else')).toEqual({ items: [], services: [] });
   });
   test('Not for me survives the snapshot round trip', () => {
     const s = encodeSnapshot([{ mediaType: 'movie', id: 7, title: 'X', notInterested: true } as never]);
     expect(decodeSnapshot(s)).toEqual([{ mediaType: 'movie', id: 7, title: 'X', rating: null, thumb: 0, watched: false, notInterested: true }]);
+  });
+  test('taste tags and streaming services come back too; private notes never leave the phone', () => {
+    const s = encodeSnapshot(
+      [{ mediaType: 'movie', id: 8, title: 'Y', rating: 7, tags: ['great-acting'], notes: 'secret' } as never],
+      [{ providerId: 8, name: 'Netflix', isChannel: false }],
+    );
+    expect(s).not.toContain('secret');
+    expect(decodeSnapshot(s)).toEqual([{ mediaType: 'movie', id: 8, title: 'Y', rating: 7, thumb: 0, watched: false, tags: ['great-acting'] }]);
+    expect(decodeServices(s)).toEqual([{ providerId: 8, name: 'Netflix', isChannel: false }]);
   });
 });
