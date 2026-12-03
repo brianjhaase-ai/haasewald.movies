@@ -15,7 +15,7 @@ import { C, S, T } from '@/ui/theme';
 
 /**
  * Quick pick: one title at a time from your best unseen matches on your services.
- * "Not tonight" moves on (a very light signal), "Seen it" marks it seen, "Save" adds to the
+ * "Not tonight" moves on (a very light signal), "Seen it" marks it seen, "Add to Watchlist" adds to the
  * Watchlist, "Watch this" opens the title page with where to watch.
  */
 export default function Pick() {
@@ -154,7 +154,7 @@ export default function Pick() {
             <PickButton icon="close" label="Not tonight" color={C.muted} onPress={notTonight} />
             <PickButton icon="ban-outline" label="Not for me" color={C.warn} onPress={() => setAskWhy(true)} />
             <PickButton icon="eye-outline" label="Seen it" color={C.ok} onPress={seenIt} />
-            <PickButton icon="bookmark-outline" label="Save" color={C.info} onPress={save} />
+            <PickButton icon="bookmark-outline" label="Add to Watchlist" color={C.info} onPress={save} />
             <PickButton icon="play" label="Watch" color={C.accent} onPress={() => openTitle(t.detail.mediaType, t.detail.id)} />
           </View>
         </View>

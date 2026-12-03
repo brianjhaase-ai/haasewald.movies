@@ -284,7 +284,7 @@ describe('key flows', () => {
     await render(<Feedback />);
     await waitFor(() => expect(screen.getByText('Wind River')).toBeTruthy());
     await fireEvent.press(screen.getByText('8'));
-    await fireEvent.press(screen.getByText('Save'));
+    await fireEvent.press(screen.getByText('Add to Watchlist'));
     await settle();
     const u = (global as any).__repo.users.find((x: any) => x.id === 1);
     expect(u.rating).toBe(8);
@@ -362,7 +362,7 @@ describe('key flows', () => {
     await waitFor(() => expect(screen.getAllByText('Sicario').length).toBeGreaterThan(0));
   });
 
-  test('Quick pick: Not tonight moves on, Save adds to the watchlist', async () => {
+  test('Quick pick: Not tonight moves on, Add to Watchlist adds to the watchlist', async () => {
     // Two eligible titles: Wind River (AMC+) and Free Movie (Tubi, taken off the watchlist here).
     (global as any).__repo.users = (global as any).__repo.users.filter((u: any) => u.id !== 3);
     jest.requireActual('@/lib/events').emitChange('restore');
@@ -371,7 +371,7 @@ describe('key flows', () => {
     await waitFor(() => expect(screen.getByText(/1 of/)).toBeTruthy());
     await fireEvent.press(screen.getByText('Not tonight'));
     await waitFor(() => expect(screen.getByText(/2 of/)).toBeTruthy());
-    await fireEvent.press(screen.getByText('Save'));
+    await fireEvent.press(screen.getByText('Add to Watchlist'));
     await waitFor(() => expect(screen.getByText(/to your Watchlist/)).toBeTruthy());
     expect((global as any).__repo.users.some((u: any) => u.skipped)).toBe(true);
   });
@@ -404,7 +404,7 @@ describe('key flows', () => {
     expect(screen.getByText('Jen’s rating')).toBeTruthy();
     expect(screen.queryByText('Favorite')).toBeNull(); // personal-only fields hidden
     await fireEvent.press(screen.getByText('9'));
-    await fireEvent.press(screen.getByText('Save'));
+    await fireEvent.press(screen.getByText('Add to Watchlist'));
     await waitFor(() => expect((global as any).__repo.personRatings).toEqual([expect.objectContaining({ personId: 1, id: 1, rating: 9 })]));
     // My own rating was not touched.
     expect((global as any).__repo.users.find((u: any) => u.id === 1)).toBeUndefined();
