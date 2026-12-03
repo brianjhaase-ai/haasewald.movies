@@ -255,26 +255,31 @@ export async function getTitle(mediaType: MediaType, id: number, opts?: { force?
   let availability = summarizeAvailability(raw, ctx.subs, ctx.settings.availability);
   let ratings: ExternalRatings | null = null;
   let ratingsError: string | null = null;
-  if (detail.imdbId) {
-    try {
-      ratings = await omdb.ratings(detail.imdbId);
-    } catch (e) {
-      ratingsError = (e as Error).message;
-    }
-  }
   let secondary: AvailabilitySummary | null = null;
   let secondaryError: string | null = null;
-  if (opts?.verify !== false && (await streamingAvailability.hasKey())) {
-    try {
-      const sraw = await streamingAvailability.lookup(mediaType, id, region);
-      if (sraw) {
-        secondary = summarizeAvailability(sraw, ctx.subs, ctx.settings.availability);
-        availability = { ...availability, ...verifyAgainst(availability, secondary) };
+  // Ratings and the second streaming check don't depend on each other: run them at the same time.
+  await Promise.all([
+    (async () => {
+      if (!detail.imdbId) return;
+      try {
+        ratings = await omdb.ratings(detail.imdbId);
+      } catch (e) {
+        ratingsError = (e as Error).message;
       }
-    } catch (e) {
-      secondaryError = (e as Error).message;
-    }
-  }
+    })(),
+    (async () => {
+      if (opts?.verify === false || !(await streamingAvailability.hasKey())) return;
+      try {
+        const sraw = await streamingAvailability.lookup(mediaType, id, region);
+        if (sraw) {
+          secondary = summarizeAvailability(sraw, ctx.subs, ctx.settings.availability);
+          availability = { ...availability, ...verifyAgainst(availability, secondary) };
+        }
+      } catch (e) {
+        secondaryError = (e as Error).message;
+      }
+    })(),
+  ]);
   if (!availability.verification) availability.verification = 'unverified';
   const scored = scoreOne(detail, availability, ratings, ctx);
   const household = (ctx.personRatings.get(keyOf(detail)) ?? []).map((r) => ({

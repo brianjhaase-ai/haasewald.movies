@@ -91,6 +91,35 @@ function usCertification(r: Json, mediaType: MediaType, region: string): string 
   return pick?.rating || null;
 }
 
+/**
+ * Keep only what the app uses from a full detail response before it's stored. The full response
+ * carries the whole cast and crew and streaming data for every country (often 100-300 KB); this is
+ * a few KB, so the hundreds of titles Home looks at load from storage many times faster.
+ */
+export function slimDetail(r: Json, region: string): Json {
+  if (!r || typeof r !== 'object') return r;
+  const keepCountry = (list: Json[] | undefined) => (list ?? []).filter((e: Json) => e?.iso_3166_1 === region || e?.iso_3166_1 === 'US');
+  const out: Json = { ...r };
+  delete out.production_companies;
+  delete out.networks;
+  delete out.belongs_to_collection;
+  if (r.credits) {
+    out.credits = {
+      cast: (r.credits.cast ?? []).slice(0, 15).map((c: Json) => ({ id: c.id, name: c.name, character: c.character, profile_path: c.profile_path })),
+      crew: (r.credits.crew ?? [])
+        .filter((c: Json) => c.job === 'Director' || c.department === 'Writing')
+        .map((c: Json) => ({ id: c.id, name: c.name, job: c.job, department: c.department, profile_path: c.profile_path })),
+    };
+  }
+  if (r.release_dates) out.release_dates = { results: keepCountry(r.release_dates.results) };
+  if (r.content_ratings) out.content_ratings = { results: keepCountry(r.content_ratings.results) };
+  if (r.videos) out.videos = { results: (r.videos.results ?? []).filter((v: Json) => v.site === 'YouTube').map((v: Json) => ({ key: v.key, site: v.site, type: v.type, name: v.name })) };
+  const wp = r['watch/providers'];
+  if (wp?.results) out['watch/providers'] = { ...wp, results: { [region]: wp.results[region] } };
+  if (Array.isArray(r.seasons)) out.seasons = r.seasons.map((s: Json) => ({ season_number: s.season_number, name: s.name, episode_count: s.episode_count, air_date: s.air_date, poster_path: s.poster_path }));
+  return out;
+}
+
 export function normalizeDetail(r: Json, mediaType: MediaType, region = 'US'): TitleDetail {
   const base = normalizeSummary({ ...r, media_type: mediaType }, mediaType)!;
   const crew: Json[] = r.credits?.crew ?? [];
@@ -284,11 +313,12 @@ export function createTmdbClient(getKey: () => Promise<string | null>, cache: KV
         mediaType === 'movie'
           ? 'credits,keywords,external_ids,videos,release_dates,watch/providers'
           : 'credits,keywords,external_ids,videos,content_ratings,watch/providers';
-      const key = `tmdb:detail:${mediaType}:${id}`;
-      const memoKey = `${key}:${region}`;
+      // Stored slimmed for this region (see slimDetail).
+      const key = `tmdb:detail2:${mediaType}:${id}:${region}`;
+      const memoKey = key;
       const memo = detailMemo.get(memoKey);
       if (memo && !opts?.force && Date.now() - memo.at < DAY) return memo.value;
-      const { data: raw, fetchedAt } = await cachedAt<Json>(key, DAY, () => authed(`/${mediaType}/${id}`, { append_to_response: append }), opts?.force);
+      const { data: raw, fetchedAt } = await cachedAt<Json>(key, DAY, async () => slimDetail(await authed(`/${mediaType}/${id}`, { append_to_response: append }), region), opts?.force);
       const value = {
         detail: normalizeDetail(raw, mediaType, region),
         availability: normalizeProviders(raw['watch/providers'], region, fetchedAt),
