@@ -368,9 +368,9 @@ describe('key flows', () => {
     jest.requireActual('@/lib/events').emitChange('restore');
     const Pick = require('@/app/pick').default;
     await render(<Pick />);
-    await waitFor(() => expect(screen.getByText(/1 of/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Pick 1$/)).toBeTruthy());
     await fireEvent.press(screen.getByText('Not tonight'));
-    await waitFor(() => expect(screen.getByText(/2 of/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Pick 2$/)).toBeTruthy());
     await fireEvent.press(screen.getByText('Add to Watchlist'));
     await waitFor(() => expect(screen.getByText(/to your Watchlist/)).toBeTruthy());
     expect((global as any).__repo.users.some((u: any) => u.skipped)).toBe(true);

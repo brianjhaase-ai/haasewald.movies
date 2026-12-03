@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { imageUrl } from '@/lib/api/tmdb';
@@ -10,7 +10,6 @@ import { upsertUserTitle } from '@/lib/db/repo';
 import { loadCtx, rememberFeatures, runSearch, setSeen, sortResults, type ScoredTitle } from '@/lib/engine';
 import type { MediaType } from '@/lib/types';
 import { Chip, Empty, ErrorBox, Loading, ProviderBadge, ScoreBadge, openTitle } from '@/ui/components';
-import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
 
 /**
@@ -26,21 +25,80 @@ export default function Pick() {
   const [flash, setFlash] = useState<string | null>(null);
   const [askWhy, setAskWhy] = useState(false);
 
-  const q = useAsync(
-    async () => {
-      const ctx = await loadCtx();
-      const r = await runSearch(
-        { mediaType: mt, watched: 'unwatched', sort: 'personal', minTmdb: 6, minVotes: 150, runtimeMax: short && mt === 'movie' ? 120 : undefined },
-        { pages: 3 },
-      );
-      // Skip titles you've already passed on with "Not tonight".
-      const fresh = r.results.filter((t) => !ctx.users.get(t.key)?.skipped && !ctx.users.get(t.key)?.watchlist);
-      return sortResults(fresh).slice(0, 40);
-    },
-    [mt, short],
-  );
+  const [list, setList] = useState<ScoredTitle[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const [done, setDone] = useState(false);
+  // Where the next batch comes from. Never runs dry: it pages deeper, then loosens the quality bar,
+  // then brings back titles you said "Not tonight" to.
+  const cur = useRef({ gen: 0, tier: 0, page: 1, allowSkipped: false, shown: new Set<string>(), busy: false });
 
-  const list = q.data ?? [];
+  async function loadMore(reset = false) {
+    if (reset) {
+      cur.current = { gen: cur.current.gen + 1, tier: 0, page: 1, allowSkipped: false, shown: new Set(), busy: false };
+      setList([]);
+      setIndex(0);
+      setDone(false);
+      setError(null);
+    }
+    const st = cur.current;
+    if (st.busy) return;
+    st.busy = true;
+    setLoading(true);
+    const gen = st.gen;
+    try {
+      const ctx = await loadCtx();
+      const got: ScoredTitle[] = [];
+      for (let tries = 0; tries < 8 && got.length < 10; tries++) {
+        const r = await runSearch(
+          { mediaType: mt, watched: 'unwatched', sort: 'personal', ...PICK_TIERS[st.tier], runtimeMax: short && mt === 'movie' ? 120 : undefined },
+          { pages: 3, startPage: st.page },
+        );
+        if (gen !== cur.current.gen) return;
+        for (const x of sortResults(r.results)) {
+          const u = ctx.users.get(x.key);
+          if (st.shown.has(x.key) || u?.watchlist || u?.notInterested || (u?.skipped && !st.allowSkipped)) continue;
+          st.shown.add(x.key);
+          got.push(x);
+        }
+        st.page += 3;
+        if (r.exhausted || st.page > 500) {
+          st.page = 1;
+          st.tier += 1;
+          if (st.tier >= PICK_TIERS.length) {
+            if (st.allowSkipped) {
+              if (!got.length) setDone(true);
+              break;
+            }
+            // Gone through everything: start again, this time including "Not tonight" titles.
+            st.tier = 0;
+            st.allowSkipped = true;
+          }
+        }
+      }
+      if (gen === cur.current.gen) setList((l) => [...l, ...got]);
+    } catch (e) {
+      if (gen === cur.current.gen) setError(e as Error);
+    } finally {
+      if (gen === cur.current.gen) {
+        st.busy = false;
+        setLoading(false);
+      }
+    }
+  }
+
+  // First batch whenever Movies/TV or "Under 2 hours" changes; more as you near the end.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetching data when the filters change
+    void loadMore(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mt, short]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetching the next batch
+    if (!done && !error && list.length > 0 && index >= list.length - 4) void loadMore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, list.length, done, error]);
+
   const t: ScoredTitle | undefined = list[index];
 
   const next = (msg?: string) => {
@@ -84,16 +142,16 @@ export default function Pick() {
         {mt === 'movie' && <Chip label="Under 2 hours" icon="time-outline" selected={short} onPress={() => { setShort((s) => !s); setIndex(0); }} />}
       </View>
 
-      {q.loading && <Loading label="Finding your best matches…" />}
-      {q.error && <ErrorBox error={q.error} onRetry={q.reload} />}
+      {loading && !t && <Loading label="Finding your best matches…" />}
+      {error && !t && <ErrorBox error={error} onRetry={() => void loadMore(true)} />}
       {flash ? <Text style={[T.small, { color: C.ok, marginTop: 12 }]}>{flash}</Text> : null}
 
-      {!q.loading && q.data && !t && (
+      {!loading && !error && done && !t && (
         <Empty
           icon="checkmark-done-outline"
-          title="That’s everything for now"
-          body="You’ve gone through today’s best matches. Try TV shows, turn off “Under 2 hours”, or check Search."
-          action={<Chip label="Start over" icon="refresh" onPress={() => { setIndex(0); q.reload(); }} />}
+          title="That’s everything"
+          body="You’ve gone through every match on your services. Try TV shows, turn off “Under 2 hours”, or add more services in Settings."
+          action={<Chip label="Start over" icon="refresh" onPress={() => void loadMore(true)} />}
         />
       )}
 
@@ -109,7 +167,7 @@ export default function Pick() {
               />
               <LinearGradient colors={['#020A2600', '#020A26EE']} locations={[0.5, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
               <View style={{ position: 'absolute', left: 14, right: 14, bottom: 12 }}>
-                <Text style={[T.label, { color: C.accent }]}>Pick {index + 1} of {list.length}</Text>
+                <Text style={[T.label, { color: C.accent }]}>Pick {index + 1}</Text>
                 <Text style={[T.display, { marginTop: 4 }]} numberOfLines={2}>{t.detail.title}</Text>
                 <Text style={[T.small, { color: C.textDim }]}>
                   {[t.detail.year, t.detail.runtime ? `${t.detail.runtime} min` : null, t.detail.genres.slice(0, 3).map((g) => g.name).join(' · ')].filter(Boolean).join(' · ')}
@@ -167,6 +225,12 @@ export default function Pick() {
 }
 
 /** Reasons map to the same taste tags as the rating screen, so they feed the taste profile. */
+const PICK_TIERS = [
+  { minTmdb: 6, minVotes: 150 },
+  { minTmdb: 5.5, minVotes: 40 },
+  { minTmdb: 5, minVotes: 10 },
+];
+
 const WHY: { key: string; label: string }[] = [
   { key: 'violent', label: 'Too violent' },
   { key: 'dark-tone', label: 'Too dark' },

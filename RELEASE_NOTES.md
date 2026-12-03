@@ -2,6 +2,7 @@ Version 0.1.16: Not for me
 
 - Pick for me: new Not for me button. Tell it you're not interested (optionally why: too violent, too slow…) and it shows fewer like that.
 - Pick for me: the Save button is now labeled Add to Watchlist.
+- Pick for me no longer runs out. It keeps loading more matches as you go.
 
 Version 0.1.15: the Family Feature look
 

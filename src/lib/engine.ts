@@ -378,7 +378,7 @@ export interface SearchResult {
  * Run a search. For discover-style searches the streaming filter is pushed to TMDB first
  * (with_watch_providers), then every result is re-verified per title with full provider data.
  */
-export async function runSearch(c: SearchCriteria, opts: { pages?: number; profile?: Profile; weights?: ScoreWeights } = {}): Promise<SearchResult> {
+export async function runSearch(c: SearchCriteria, opts: { pages?: number; startPage?: number; profile?: Profile; weights?: ScoreWeights } = {}): Promise<SearchResult> {
   const ctx = await loadCtx();
   const allowed = effectiveClasses(c, ctx.settings);
   const notes: string[] = [];
@@ -433,12 +433,14 @@ export async function runSearch(c: SearchCriteria, opts: { pages?: number; profi
     for (const mt of types) {
       const allProviders = chosen.length ? await tmdb.providers(mt, ctx.settings.availability.region).catch(() => []) : [];
       const providerIds = expandProviderIds(chosen, ctx.subs, allProviders, ctx.settings.availability);
-      for (let p = 1; p <= pages; p++) {
+      const first = Math.max(1, opts.startPage ?? 1);
+      const last = first + pages - 1;
+      for (let p = first; p <= last; p++) {
         const params = toDiscoverParams(c, mt, { region: ctx.settings.availability.region, providerIds, monetization, page: p });
         const r = await tmdb.discover(mt, params);
         summaries.push(...r.results);
         if (p >= r.totalPages) break;
-        if (p === pages) exhausted = false;
+        if (p === last) exhausted = false;
       }
     }
   }
