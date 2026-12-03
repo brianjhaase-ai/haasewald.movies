@@ -1,3 +1,8 @@
+Version 0.1.19: movie night poll
+
+- Movie night poll: on Home, tap Movie night poll. Add up to 5 options (or tap "Suggest picks for all of us"), everyone votes on their own phone, and the winner shows once all have voted. You can also add titles from any title page or your Watchlist.
+- New on your services: once a week Home shows what arrived on your streaming services that matches your taste. Tap it to see the full list.
+
 Version 0.1.18: watching together
 
 - Who's watching? On Home and in Pick for me, tap any mix of people (you, your wife, others) to get picks you'd all like. Anything one of you dislikes or has seen is left out.
