@@ -30,7 +30,6 @@ export default function TabsLayout() {
       {/* Assistant opens from Home ("Ask for something specific"); it has no tab of its own. */}
       <Tabs.Screen name="assistant" options={{ href: null, title: 'Assistant' }} />
       <Tabs.Screen name="watchlist" options={tab('Watchlist', 'bookmark-outline', 'bookmark')} />
-      <Tabs.Screen name="library" options={tab('Diary', 'book-outline', 'book')} />
       <Tabs.Screen name="settings" options={tab('Profile', 'person-circle-outline', 'person-circle')} />
     </Tabs>
   );

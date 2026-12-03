@@ -213,7 +213,6 @@ const SCREENS: [string, () => React.ComponentType, Record<string, string>][] = [
   ['Search', () => require('@/app/(tabs)/search').default, {}],
   ['Assistant', () => require('@/app/(tabs)/assistant').default, {}],
   ['Watchlist', () => require('@/app/(tabs)/watchlist').default, {}],
-  ['Library', () => require('@/app/(tabs)/library').default, {}],
   ['Settings', () => require('@/app/(tabs)/settings').default, {}],
   ['Title', () => require('@/app/title/[type]/[id]').default, { type: 'movie', id: '1' }],
   ['Feedback', () => require('@/app/feedback/[type]/[id]').default, { type: 'movie', id: '1' }],
@@ -291,18 +290,13 @@ describe('key flows', () => {
     expect(u.watched).toBe(true);
   });
 
-  test('Seen it? button on a search result marks it seen, and it shows in the Diary tab', async () => {
+  test('Seen it? button on a search result marks it seen', async () => {
     const Search = require('@/app/(tabs)/search').default;
     await render(<Search />);
     await waitFor(() => expect(screen.getAllByText('Seen it?').length).toBeGreaterThan(0));
     // Wind River is not seen yet in the fake data; mark the first unseen result.
     await fireEvent.press(screen.getAllByText('Seen it?')[0]);
     await waitFor(() => expect((global as any).__repo.users.some((u: any) => u.watched && u.id !== 2)).toBe(true));
-    const marked = (global as any).__repo.users.find((u: any) => u.watched && u.id !== 2);
-    const Library = require('@/app/(tabs)/library').default;
-    await render(<Library />);
-    await waitFor(() => expect(screen.getByText(marked.title)).toBeTruthy());
-    expect(screen.getByText('Sicario')).toBeTruthy(); // rated earlier = seen
   });
 
   test('Search: "Seen" chip shows only seen titles, "Not seen" hides them', async () => {
