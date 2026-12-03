@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getDb, pruneCache } from '@/lib/db';
 import { getSettings } from '@/lib/db/repo';
 import { backfillFeatures } from '@/lib/engine';
+import { adoptDefaultKeys, publishDefaultKeys } from '@/lib/household/defaultKeys';
 import { startHouseholdAutoSync } from '@/lib/household/syncIo';
 import { getSecret } from '@/lib/secrets';
 import { F, FONT_FILES } from '@/ui/fonts';
@@ -43,7 +44,9 @@ export default function RootLayout() {
     (async () => {
       try {
         await getDb();
-        const [settings, tmdbKey] = await Promise.all([getSettings(), getSecret('tmdb')]);
+        const [settings, existingKey] = await Promise.all([getSettings(), getSecret('tmdb')]);
+        // New phone in the family: take the shared keys instead of asking for them.
+        const tmdbKey = existingKey || (await Promise.race([adoptDefaultKeys(), new Promise<boolean>((r) => setTimeout(() => r(false), 8000))]));
         setReady(true);
         if (!tmdbKey || !settings.onboarded) {
           setNeedsSetup(true);
@@ -52,6 +55,7 @@ export default function RootLayout() {
           pruneCache().catch(() => {});
           backfillFeatures().catch(() => {});
           startHouseholdAutoSync();
+          publishDefaultKeys().catch(() => {});
         }
       } catch (e) {
         setFatal((e as Error).message);

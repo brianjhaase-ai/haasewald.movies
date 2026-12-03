@@ -20,6 +20,7 @@ interface RemoteHousehold {
   wl?: Record<string, unknown>;
 }
 
+
 const base = (code: string) => `df/h/${code}`;
 
 export function syncAvailable(): boolean {
