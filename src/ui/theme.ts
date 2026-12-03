@@ -1,16 +1,16 @@
 import type { AvailabilityClass } from '@/lib/types';
 
 export const C = {
-  bg: '#09090D',
-  surface: '#121219',
-  card: '#1A1A24',
-  cardHi: '#232331',
-  border: '#2A2A38',
-  text: '#F3F1EC',
-  textDim: '#B7B4C2',
-  muted: '#9794A6', // brighter for readable secondary text on the dark background
-  accent: '#E5B454', // marquee gold
-  accentDim: '#8C6A2A',
+  bg: '#020A26',
+  surface: '#081538',
+  card: '#0D1D47',
+  cardHi: '#142757',
+  border: '#1C3267',
+  text: '#F5F7FC',
+  textDim: '#BFC8E0',
+  muted: '#97A3C6', // readable secondary text on the navy background
+  accent: '#F8B818', // gold from the Family Feature logo
+  accentDim: '#9A6E0A',
   danger: '#EF6461',
   ok: '#3DDC97',
   info: '#59A5F5',

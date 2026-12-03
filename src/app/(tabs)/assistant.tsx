@@ -209,7 +209,7 @@ export default function Assistant() {
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', padding: 10, paddingBottom: 10, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.surface }}>
         <Input value={input} onChangeText={setInput} placeholder="e.g. a dark thriller with a satisfying ending" multiline style={{ flex: 1, maxHeight: 110 }} onSubmitEditing={() => send()} />
         <Pressable onPress={() => send()} accessibilityRole="button" accessibilityLabel="Send" disabled={!!busy || !input.trim()} style={({ pressed }) => ({ marginLeft: 8, backgroundColor: C.accent, borderRadius: 22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: busy || !input.trim() ? 0.4 : pressed ? 0.7 : 1 })}>
-          <Ionicons name="arrow-up" size={22} color="#1A1407" />
+          <Ionicons name="arrow-up" size={22} color="#1A1200" />
         </Pressable>
       </View>
     </KeyboardAvoidingView>

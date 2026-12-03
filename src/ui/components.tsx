@@ -159,7 +159,7 @@ export function TitleRow({ title, subtitle, items, onMore }: { title: string; su
 export function SeenMark() {
   return (
     <View style={styles.seenMark} accessibilityLabel="Seen">
-      <Ionicons name="checkmark" size={13} color="#09090D" />
+      <Ionicons name="checkmark" size={13} color="#020A26" />
       <Text style={styles.seenMarkText}>Seen</Text>
     </View>
   );
@@ -282,7 +282,7 @@ export function Button({
   style?: StyleProp<ViewStyle>;
 }) {
   const bg = kind === 'primary' ? C.accent : kind === 'danger' ? `${C.danger}22` : kind === 'secondary' ? C.card : 'transparent';
-  const fg = kind === 'primary' ? '#1A1407' : kind === 'danger' ? C.danger : C.text;
+  const fg = kind === 'primary' ? '#1A1200' : kind === 'danger' ? C.danger : C.text;
   return (
     <Pressable
       onPress={onPress}
@@ -413,7 +413,7 @@ export function Notes({ notes }: { notes: string[] }) {
 const styles = StyleSheet.create({
   posterFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   seenMark: { position: 'absolute', top: 6, left: 6, flexDirection: 'row', alignItems: 'center', backgroundColor: C.ok, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 3, gap: 2 },
-  seenMarkText: { color: '#09090D', fontSize: 11.5, fontWeight: '800' },
+  seenMarkText: { color: '#020A26', fontSize: 11.5, fontWeight: '800' },
   seenButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 30, minWidth: 74, borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF26', borderRadius: 999, paddingHorizontal: 8, backgroundColor: 'transparent' },
   seenButtonOn: { borderColor: `${C.ok}66`, backgroundColor: 'transparent' },
   seenButtonText: { color: C.muted, fontSize: 12, fontWeight: '600', marginLeft: 3 },
@@ -464,8 +464,8 @@ export function SeenSegment({ value, onChange, style }: { value: SeenMode; onCha
             accessibilityState={{ selected: on }}
             style={({ pressed }) => [segStyles.segmentItem, on && segStyles.segmentItemOn, pressed && { opacity: 0.7 }]}
           >
-            <Ionicons name={icon} size={14} color={on ? '#1A1407' : C.textDim} />
-            <Text style={[segStyles.segmentText, on && { color: '#1A1407' }]}>{label}</Text>
+            <Ionicons name={icon} size={14} color={on ? '#1A1200' : C.textDim} />
+            <Text style={[segStyles.segmentText, on && { color: '#1A1200' }]}>{label}</Text>
           </Pressable>
         );
       })}

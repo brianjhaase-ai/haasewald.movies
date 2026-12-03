@@ -77,7 +77,7 @@ export default function TitleScreen() {
             transition={200}
           />
         ) : null}
-        <LinearGradient colors={['#09090D66', '#09090D00', '#09090DAA', C.bg]} locations={[0, 0.25, 0.65, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+        <LinearGradient colors={['#020A2666', '#020A2600', '#020A26AA', C.bg]} locations={[0, 0.25, 0.65, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
         <View style={{ position: 'absolute', left: S.pad, right: S.pad, bottom: 14, flexDirection: 'row', alignItems: 'flex-end' }}>
           <View style={{ flex: 1, paddingRight: 10 }}>
             <Text style={[T.display, { textShadowColor: '#000', textShadowRadius: 8 }]} numberOfLines={3}>
@@ -112,8 +112,8 @@ export default function TitleScreen() {
           onPress={() => router.push({ pathname: '/feedback/[type]/[id]', params: { type: d.mediaType, id: String(d.id) } })}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent, borderRadius: 14, paddingVertical: 14, opacity: pressed ? 0.85 : 1 })}
         >
-          <Ionicons name="star" size={18} color="#1A1407" />
-          <Text style={{ color: '#1A1407', fontWeight: '800', marginLeft: 8, fontSize: 15.5 }}>
+          <Ionicons name="star" size={18} color="#1A1200" />
+          <Text style={{ color: '#1A1200', fontWeight: '800', marginLeft: 8, fontSize: 15.5 }}>
             {u?.rating ? `Your rating: ${u.rating}/10` : 'Rate it'}
           </Text>
         </Pressable>

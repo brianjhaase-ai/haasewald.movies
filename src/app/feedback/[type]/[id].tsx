@@ -138,7 +138,7 @@ export default function Feedback() {
               borderColor: rating === n ? C.accent : C.border,
             }}
           >
-            <Text style={{ color: rating === n ? '#1A1407' : C.text, fontWeight: '800' }}>{n}</Text>
+            <Text style={{ color: rating === n ? '#1A1200' : C.text, fontWeight: '800' }}>{n}</Text>
           </Pressable>
         ))}
       </View>

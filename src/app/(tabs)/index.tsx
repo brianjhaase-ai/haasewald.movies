@@ -44,7 +44,7 @@ export default function Home() {
         <Pressable onPress={() => openTitle(hero.detail.mediaType, hero.detail.id)}>
           <View style={{ height: Math.min(width * 0.82, 360) }}>
             <Image source={{ uri: imageUrl(hero.detail.backdropPath ?? hero.detail.posterPath, 'w1280') }} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" transition={250} />
-            <LinearGradient colors={['#09090D00', '#09090D66', '#09090DEE', C.bg]} locations={[0, 0.45, 0.82, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+            <LinearGradient colors={['#020A2600', '#020A2666', '#020A26EE', C.bg]} locations={[0, 0.45, 0.82, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
             <View style={{ position: 'absolute', top: insets.top + 12, left: S.pad, right: S.pad, flexDirection: 'row', alignItems: 'center' }}>
               <Wordmark />
             </View>
@@ -98,12 +98,12 @@ export default function Home() {
           accessibilityRole="button"
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', backgroundColor: C.accent, borderRadius: 16, paddingVertical: 16, paddingHorizontal: 18, opacity: pressed ? 0.85 : 1 })}
         >
-          <Ionicons name="shuffle" size={24} color="#1A1407" />
+          <Ionicons name="shuffle" size={24} color="#1A1200" />
           <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={{ color: '#1A1407', fontSize: 17, fontWeight: '800' }}>Pick Something for Tonight</Text>
+            <Text style={{ color: '#1A1200', fontSize: 17, fontWeight: '800' }}>Pick Something for Tonight</Text>
             <Text style={{ color: '#3A2C0E', fontSize: 13, fontWeight: '500', marginTop: 1 }}>Your best unseen matches, one at a time</Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color="#1A1407" />
+          <Ionicons name="chevron-forward" size={20} color="#1A1200" />
         </Pressable>
         <Pressable
           onPress={() => router.push('/assistant')}
@@ -152,8 +152,11 @@ export default function Home() {
 /** "Family Feature" wordmark in the display serif. */
 function Wordmark() {
   return (
-    <Text style={T.brand}>
-      Family <Text style={[T.brand, { color: C.text }]}>Feature</Text>
-    </Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <Image source={require('../../../assets/images/family-feature-logo.png')} style={{ width: 30, height: 30, marginRight: 8 }} contentFit="contain" accessibilityIgnoresInvertColors />
+      <Text style={T.brand}>
+        Family <Text style={[T.brand, { color: C.text }]}>Feature</Text>
+      </Text>
+    </View>
   );
 }

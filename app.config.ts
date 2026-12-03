@@ -14,12 +14,12 @@ const config: ExpoConfig = {
   icon: './assets/images/icon.png',
   scheme: 'haasewald',
   userInterfaceStyle: 'dark',
-  backgroundColor: '#09090D',
+  backgroundColor: '#020A26',
   android: {
     package: 'com.haasewald.movies',
     versionCode,
     adaptiveIcon: {
-      backgroundColor: '#09090D',
+      backgroundColor: '#020A26',
       foregroundImage: './assets/images/android-icon-foreground.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
@@ -41,7 +41,7 @@ const config: ExpoConfig = {
     [
       'expo-splash-screen',
       {
-        backgroundColor: '#09090D',
+        backgroundColor: '#020A26',
         image: './assets/images/splash-icon.png',
         imageWidth: 120,
       },

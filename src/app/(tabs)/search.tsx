@@ -79,7 +79,7 @@ export default function Search() {
             <Ionicons name="options-outline" size={22} color={C.accent} />
             {activeFilters > 0 ? (
               <View style={{ position: 'absolute', top: -5, right: -5, backgroundColor: C.accent, borderRadius: 9, minWidth: 18, height: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-                <Text style={{ color: '#1A1407', fontSize: 11, fontWeight: '800' }}>{activeFilters}</Text>
+                <Text style={{ color: '#1A1200', fontSize: 11, fontWeight: '800' }}>{activeFilters}</Text>
               </View>
             ) : null}
           </Pressable>

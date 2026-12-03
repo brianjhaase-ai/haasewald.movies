@@ -93,7 +93,7 @@ export default function Pick() {
                 contentFit="cover"
                 transition={200}
               />
-              <LinearGradient colors={['#09090D00', '#09090DEE']} locations={[0.5, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+              <LinearGradient colors={['#020A2600', '#020A26EE']} locations={[0.5, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
               <View style={{ position: 'absolute', left: 14, right: 14, bottom: 12 }}>
                 <Text style={[T.label, { color: C.accent }]}>Pick {index + 1} of {list.length}</Text>
                 <Text style={[T.display, { marginTop: 4 }]} numberOfLines={2}>{t.detail.title}</Text>

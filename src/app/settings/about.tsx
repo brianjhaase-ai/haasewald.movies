@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import React, { useState } from 'react';
-import { Linking, Pressable, ScrollView } from 'react-native';
+import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Text } from '@/ui/Text';
 import type { UpdateInfo } from '@/lib/updates';
 import { checkNow, currentVersion, downloadAndInstall } from '@/lib/updatesIo';
@@ -61,8 +62,11 @@ function UpdateCard() {
 export default function About() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: S.pad, paddingBottom: 60 }}>
-      <Text style={T.h2}>Family Feature {Constants.expoConfig?.version ?? ''}</Text>
-      <Text style={[T.body, { marginTop: 6 }]}>A personal, non-commercial app. No account, no server, no tracking.</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Image source={require('../../../assets/images/family-feature-logo.png')} style={{ width: 64, height: 64, marginRight: 14 }} contentFit="contain" />
+        <Text style={[T.h2, { flex: 1 }]}>Family Feature {Constants.expoConfig?.version ?? ''}</Text>
+      </View>
+      <Text style={[T.body, { marginTop: 8 }]}>A personal, non-commercial app. No account and no tracking. Your data stays on your phone, except what you choose to share with your household.</Text>
       <UpdateCard />
 
       <SectionTitle>Data sources</SectionTitle>
