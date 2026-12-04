@@ -19,7 +19,7 @@ import { onChange } from './events';
 import { displayServiceName } from './providers';
 import { familyRating } from './household/model';
 import { isSeen } from './seen';
-import { BLOCKABLE, BLOCK_MIN, extractFeatures, type FeatureVec } from './recommend/features';
+import { BLOCKABLE, BLOCK_MIN, FEATURES_MARK, blockFeature, extractFeatures, type FeatureVec } from './recommend/features';
 import { buildProfile, combineMany, type Profile } from './recommend/profile';
 import { explain, scoreCandidate, type Candidate, type ScoreBreakdown, type ScoreWeights } from './recommend/score';
 import { monetizationFor, toDiscoverParams, type SearchCriteria } from './search/criteria';
@@ -200,11 +200,13 @@ export async function loadCtx(): Promise<Ctx> {
 export async function backfillFeatures(max = 40): Promise<number> {
   const [users, feats, settings, others] = await Promise.all([getAllUserTitles(), getAllTitleFeatures(), getSettings(), getPersonRatings()]);
   const all = [...users, ...others.map((r) => ({ mediaType: r.mediaType, id: r.id }))];
-  const missing = [...new Map(all.filter((u) => !feats.has(keyOf(u))).map((u) => [keyOf(u), u])).values()].slice(0, max);
+  // Missing, or saved by an older version (before content ratings and the newer traits).
+  const stale = (k: string) => !feats.has(k) || !(FEATURES_MARK in (feats.get(k)?.features ?? {}));
+  const missing = [...new Map(all.filter((u) => stale(keyOf(u))).map((u) => [keyOf(u), u])).values()].slice(0, max);
   await mapLimit(missing, 4, async (u) => {
     try {
       const { detail } = await tmdb.detail(u.mediaType, u.id, settings.availability.region);
-      await saveTitleFeatures(u.mediaType, u.id, detail.title, extractFeatures(detail), detail.runtime, detail.year);
+      await saveTitleFeatures(u.mediaType, u.id, detail.title, { ...extractFeatures(detail), [FEATURES_MARK]: 0 }, detail.runtime, detail.year);
     } catch {
       // skip; will retry next time
     }
@@ -214,7 +216,7 @@ export async function backfillFeatures(max = 40): Promise<number> {
 }
 
 export async function rememberFeatures(detail: TitleDetail): Promise<void> {
-  await saveTitleFeatures(detail.mediaType, detail.id, detail.title, extractFeatures(detail), detail.runtime, detail.year);
+  await saveTitleFeatures(detail.mediaType, detail.id, detail.title, { ...extractFeatures(detail), [FEATURES_MARK]: 0 }, detail.runtime, detail.year);
   ctxCache = null;
   ctxGen++;
 }
@@ -449,7 +451,7 @@ export function blockedTrait(t: Pick<ScoredTitle, 'features' | 'detail'>, profil
   for (const a of profile.avoid) {
     const genres = BLOCKABLE[a.trait];
     if (genres && [...genres.movie, ...genres.tv].some((g) => allowGenres.includes(g))) continue;
-    if ((t.features[`aspect:${a.trait}`] ?? 0) >= BLOCK_MIN) return a.trait;
+    if ((t.features[blockFeature(a.trait)] ?? 0) >= BLOCK_MIN) return a.trait;
   }
   return null;
 }

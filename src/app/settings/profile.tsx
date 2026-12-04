@@ -6,7 +6,7 @@ import { analyzeProfile, type ProfileAnalysis } from '@/lib/ai/assistant';
 import { phoneAiReady, phoneAnalyzeProfile } from '@/lib/ai/phone';
 import { setOverride } from '@/lib/db/repo';
 import { loadCtx } from '@/lib/engine';
-import { ASPECTS, ASPECT_BY_KEY, BLOCKABLE, FEATURE_KIND_LABEL, featureKind, featureLabel } from '@/lib/recommend/features';
+import { ASPECTS, ASPECT_BY_KEY, BLOCKABLE, FEATURE_KIND_LABEL, blockFeature, blockLabel, featureKind, featureLabel } from '@/lib/recommend/features';
 import type { FeatureStat } from '@/lib/recommend/profile';
 import { getSecret } from '@/lib/secrets';
 import { Button, Card, Chip, Empty, Loading, SectionTitle } from '@/ui/components';
@@ -18,7 +18,7 @@ const GROUPS: { kinds: string[]; title: string }[] = [
   { kinds: ['genre'], title: 'Genres' },
   { kinds: ['kw'], title: 'Themes' },
   { kinds: ['director', 'writer', 'creator', 'cast'], title: 'People' },
-  { kinds: ['decade', 'runtime', 'lang', 'country', 'type'], title: 'Era, length, language' },
+  { kinds: ['rated', 'decade', 'runtime', 'lang', 'country', 'type'], title: 'Rating, era, length, language' },
 ];
 
 const clamp = (x: number) => Math.max(-1.5, Math.min(1.5, x));
@@ -111,21 +111,29 @@ export default function ProfileScreen() {
       <Text style={[T.small, { marginBottom: 8 }]}>
         Ticked kinds are left out of Home, Quick pick, Ask and suggestions (you can still find them by typing a title or picking that genre in Search). The app also ticks a kind by itself when you keep turning it down; tap to untick.
       </Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {Object.keys(BLOCKABLE).map((k) => {
-          const a = p.avoid.find((x) => x.trait === k);
-          const label = ASPECT_BY_KEY[k]?.label ?? k;
-          return (
-            <Chip
-              key={k}
-              label={a ? `🚫 ${label}${a.why === 'learned' ? ' (learned)' : ''}` : label}
-              selected={!!a}
-              color={C.danger}
-              onPress={() => setOverride({ feature: `aspect:${k}`, weight: a ? 0 : -0.8 })}
-            />
-          );
-        })}
-      </View>
+      {[
+        { title: 'Content ratings', keys: Object.keys(BLOCKABLE).filter((k) => k.startsWith('rated-')) },
+        { title: 'Kinds of film', keys: Object.keys(BLOCKABLE).filter((k) => !k.startsWith('rated-')) },
+      ].map((row) => (
+        <View key={row.title} style={{ marginBottom: 10 }}>
+          <Text style={[T.label, { marginBottom: 6 }]}>{row.title}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {row.keys.map((k) => {
+              const a = p.avoid.find((x) => x.trait === k);
+              const label = blockLabel(k);
+              return (
+                <Chip
+                  key={k}
+                  label={a ? `🚫 ${label}${a.why === 'learned' ? ' (learned)' : ''}` : label}
+                  selected={!!a}
+                  color={C.danger}
+                  onPress={() => setOverride({ feature: blockFeature(k), weight: a ? 0 : -0.8 })}
+                />
+              );
+            })}
+          </View>
+        </View>
+      ))}
 
       <SectionTitle>Tell it directly</SectionTitle>
       <Text style={[T.small, { marginBottom: 8 }]}>Tap a trait to cycle: like → dislike → no preference.</Text>

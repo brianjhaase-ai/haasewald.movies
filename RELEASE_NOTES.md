@@ -1,3 +1,9 @@
+Version 0.1.29: learns content ratings (G, PG, PG-13, R)
+
+- The app now knows each title's US rating (G, PG, PG-13, R, and the TV ones like TV-G and TV-MA) and learns from it: turn down three G films (and like none) and it stops showing G films. Ratings you like, such as R, count toward what it suggests.
+- Profile › Taste Profile › Never show me has a new "Content ratings" row: tap Rated G, PG, PG-13 or R to leave them out yourself; tap again to bring them back.
+- Your past ratings and "Not for me" choices are re-read once in the background so they count toward ratings and the separate sci-fi and fantasy traits.
+
 Version 0.1.28: never show me, phone AI fix, ratings by the title
 
 - New "Never show me" in Profile › Taste Profile: tick kinds of title (made for kids, animated, superheroes, horror, musicals, sci-fi, fantasy, romance and more) and they are left out of Home, Quick pick, Ask and suggestions. The app also ticks one by itself when you turn that kind down three times (with no likes for it), or pick it as the reason twice. Typing a title or picking that genre in Search still finds them.

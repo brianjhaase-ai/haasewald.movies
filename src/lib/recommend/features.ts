@@ -82,6 +82,10 @@ export const ASPECTS: AspectDef[] = [
  * mean it (so searches can leave them out up front); the rest are spotted from keywords.
  */
 export const BLOCKABLE: Record<string, { movie: number[]; tv: number[] }> = {
+  'rated-g': { movie: [], tv: [] },
+  'rated-pg': { movie: [], tv: [] },
+  'rated-pg13': { movie: [], tv: [] },
+  'rated-r': { movie: [], tv: [] },
   kids: { movie: [10751], tv: [10762] },
   animated: { movie: [16], tv: [16] },
   superhero: { movie: [], tv: [] },
@@ -98,6 +102,29 @@ export const BLOCKABLE: Record<string, { movie: number[]; tv: number[] }> = {
   old: { movie: [], tv: [] },
   quirky: { movie: [], tv: [] },
 };
+
+/** US content rating in four steps (movies and TV): G / PG / PG-13 / R. Unknown ratings give null. */
+export function ratedTier(cert?: string | null): 'g' | 'pg' | 'pg13' | 'r' | null {
+  const c = (cert ?? '').toUpperCase().replace(/\s+/g, '');
+  if (['G', 'TV-Y', 'TV-Y7', 'TV-Y7-FV', 'TV-G'].includes(c)) return 'g';
+  if (['PG', 'TV-PG'].includes(c)) return 'pg';
+  if (['PG-13', 'TV-14'].includes(c)) return 'pg13';
+  if (['R', 'NC-17', 'TV-MA'].includes(c)) return 'r';
+  return null;
+}
+
+const RATED_LABEL: Record<string, string> = { g: 'Rated G / TV-G (all ages)', pg: 'Rated PG / TV-PG', pg13: 'Rated PG-13 / TV-14', r: 'Rated R / TV-MA' };
+
+/** The feature a "Never show me" choice looks at: content ratings are their own kind, the rest are traits. */
+export function blockFeature(trait: string): string {
+  return trait.startsWith('rated-') ? `rated:${trait.slice(6)}` : `aspect:${trait}`;
+}
+export function blockLabel(trait: string): string {
+  return trait.startsWith('rated-') ? RATED_LABEL[trait.slice(6)] ?? trait : ASPECT_BY_KEY[trait]?.label ?? trait;
+}
+
+/** Marks stored feature lists made by this version (weight 0: it never counts for anything). */
+export const FEATURES_MARK = 'meta:v3';
 
 /** How strongly a title has to show a trait (0..1) before "Never show me" hides it. */
 export const BLOCK_MIN = 0.5;
@@ -167,6 +194,7 @@ export const FEATURE_KIND_LABEL: Record<string, string> = {
   runtime: 'Runtime',
   type: 'Type',
   aspect: 'Trait',
+  rated: 'Content rating',
 };
 
 export function featureKind(key: string): string {
@@ -177,6 +205,7 @@ export function featureLabel(key: string): string {
   const [kind, ...rest] = key.split(':');
   const v = rest.join(':');
   if (kind === 'aspect') return ASPECT_BY_KEY[v]?.label ?? v;
+  if (kind === 'rated') return RATED_LABEL[v] ?? v;
   if (kind === 'runtime') return v === 'short' ? 'Short (< 95 min)' : v === 'long' ? 'Long (> 130 min)' : 'Standard length';
   if (kind === 'type') return v === 'tv' ? 'TV series' : 'Movies';
   if (kind === 'lang') return languageName(v);
@@ -189,6 +218,19 @@ const LANGS: Record<string, string> = {
 };
 export function languageName(code: string): string {
   return LANGS[code] ?? code.toUpperCase();
+}
+
+/** Adds the traits a title's genres imply, for feature lists saved before a trait existed. */
+export function withGenreHints(f: FeatureVec): FeatureVec {
+  const out: FeatureVec = { ...f };
+  for (const k of Object.keys(f)) {
+    if (!k.startsWith('genre:')) continue;
+    for (const [aspect, w] of GENRE_ASPECT_HINTS[k.slice(6)] ?? []) {
+      const key = `aspect:${aspect}`;
+      out[key] = Math.max(out[key] ?? 0, w);
+    }
+  }
+  return out;
 }
 
 /** Turn a title into named features (all derived from real metadata). */
@@ -214,6 +256,8 @@ export function extractFeatures(t: TitleDetail): FeatureVec {
   if (t.originalLanguage) add(`lang:${t.originalLanguage}`, 0.3);
   if (t.originalLanguage && t.originalLanguage !== 'en') add('aspect:subtitles', 0.6);
   if (t.year && t.year < 1980) add('aspect:old', 0.5);
+  const tier = ratedTier(t.certification);
+  if (tier) add(`rated:${tier}`, 0.5);
   for (const c of t.originCountries.slice(0, 2)) add(`country:${c}`, 0.2);
   const rb = runtimeBucket(t.runtime);
   if (rb && t.mediaType === 'movie') add(`runtime:${rb}`, 0.3);
@@ -222,7 +266,7 @@ export function extractFeatures(t: TitleDetail): FeatureVec {
 }
 
 /** Weighted Jaccard similarity between two feature vectors, ignoring weak structural features. */
-const IGNORED_FOR_SIMILARITY = new Set(['type', 'lang', 'country', 'runtime']);
+const IGNORED_FOR_SIMILARITY = new Set(['type', 'lang', 'country', 'runtime', 'rated', 'meta']);
 export function similarity(a: FeatureVec, b: FeatureVec): { sim: number; shared: string[] } {
   let num = 0;
   let den = 0;

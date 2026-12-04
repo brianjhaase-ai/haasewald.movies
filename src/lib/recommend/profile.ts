@@ -1,5 +1,5 @@
 import type { UserTitle } from '../types';
-import { ASPECT_BY_KEY, BLOCKABLE, BLOCK_MIN, featureKind, type FeatureVec } from './features';
+import { ASPECT_BY_KEY, BLOCKABLE, BLOCK_MIN, blockFeature, featureKind, withGenreHints, type FeatureVec } from './features';
 
 export interface FeatureOverride {
   feature: string;
@@ -101,7 +101,9 @@ export function buildProfile(
     (v > 0 ? (pos[k] ??= []) : (neg[k] ??= [])).push(title);
   };
 
-  for (const { user, features, runtime } of entries) {
+  for (const { user, features: stored, runtime } of entries) {
+    // Titles saved by older versions lack newer traits; add the ones their genres give.
+    const features = stored ? withGenreHints(stored) : null;
     const signal = signalFor(user);
     if (signal === null) continue;
     feedbackCount++;
@@ -109,7 +111,7 @@ export function buildProfile(
     const tags = [...new Set((user.tags ?? []).flatMap((t) => (t === 'fantasy-scifi' ? ['scifi', 'fantasy'] : [t])))].filter((t) => ASPECT_BY_KEY[t]);
     for (const b of Object.keys(BLOCKABLE)) {
       const tagged = tags.includes(b);
-      const has = tagged || (features?.[`aspect:${b}`] ?? 0) >= BLOCK_MIN;
+      const has = tagged || (features?.[blockFeature(b)] ?? 0) >= BLOCK_MIN;
       if (!has) continue;
       if (signal < 0) {
         blockNeg[b] = (blockNeg[b] ?? 0) + 1;
@@ -192,7 +194,7 @@ export function buildProfile(
   // no likes at all. Saying you like it, or "no preference", in Taste Profile overrides learning.
   const avoid: AvoidTrait[] = [];
   for (const b of Object.keys(BLOCKABLE)) {
-    const o = ovMap[`aspect:${b}`];
+    const o = ovMap[blockFeature(b)];
     const neg = blockNeg[b] ?? 0;
     const posN = blockPos[b] ?? 0;
     const tagged = blockTagged[b] ?? 0;

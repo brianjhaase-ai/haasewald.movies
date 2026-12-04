@@ -5,6 +5,7 @@ jest.mock('../db/repo', () => ({}));
 
 /* eslint-disable import/first */
 import { blockedTrait } from '../engine';
+import { extractFeatures, ratedTier, withGenreHints } from '../recommend/features';
 import { buildProfile } from '../recommend/profile';
 import type { UserTitle } from '../types';
 
@@ -42,5 +43,35 @@ describe('Never show me', () => {
     expect(blockedTrait(t, p)).toBe('animated');
     expect(blockedTrait(t, p, [16])).toBeNull();
     expect(blockedTrait({ features: { 'genre:Drama': 1 }, detail: {} } as unknown as Parameters<typeof blockedTrait>[0], p)).toBeNull();
+  });
+
+  it('sorts US ratings into four steps', () => {
+    expect(['G', 'TV-Y7', 'PG', 'TV-PG', 'PG-13', 'TV-14', 'R', 'NC-17', 'TV-MA', 'NR', ''].map(ratedTier)).toEqual(
+      ['g', 'g', 'pg', 'pg', 'pg13', 'pg13', 'r', 'r', 'r', null, null],
+    );
+  });
+
+  it('learns not to show G films from turning them down', () => {
+    const g = (id: number) => ({ user: { mediaType: 'movie', id, title: `G${id}`, notInterested: true } as UserTitle, features: { 'genre:Drama': 1, 'rated:g': 0.5 } });
+    const r = { user: { mediaType: 'movie', id: 50, title: 'R film', rating: 9 } as UserTitle, features: { 'genre:Drama': 1, 'rated:r': 0.5 } };
+    const p = buildProfile([g(1), g(2), g(3), r]);
+    expect(p.avoid.map((a) => a.trait)).toEqual(['rated-g']);
+    const t = (rated: string) => ({ features: { 'genre:Drama': 1, [`rated:${rated}`]: 0.5 }, detail: {} }) as unknown as Parameters<typeof blockedTrait>[0];
+    expect(blockedTrait(t('g'), p)).toBe('rated-g');
+    expect(blockedTrait(t('r'), p)).toBeNull();
+  });
+
+  it('blocks a rating you tick yourself', () => {
+    const p = buildProfile([], [{ feature: 'rated:pg', weight: -0.8 }]);
+    expect(p.avoid).toEqual([{ trait: 'rated-pg', why: 'you', count: 0 }]);
+  });
+
+  it('reads the rating from title details', () => {
+    const d = { genres: [], keywords: [], directors: [], creators: [], writers: [], cast: [], originCountries: [], mediaType: 'movie', certification: 'PG-13' };
+    expect(extractFeatures(d as unknown as Parameters<typeof extractFeatures>[0])['rated:pg13']).toBe(0.5);
+  });
+
+  it('gives old saved titles the traits their genres imply', () => {
+    expect(withGenreHints({ 'genre:Fantasy': 1 })['aspect:fantasy']).toBeGreaterThan(0);
   });
 });
