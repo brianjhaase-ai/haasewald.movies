@@ -7,6 +7,7 @@ jest.mock('../db/repo', () => ({}));
 import { blockedTrait } from '../engine';
 import { extractFeatures, ratedTier, withGenreHints } from '../recommend/features';
 import { buildProfile } from '../recommend/profile';
+import { parseIntent } from '../search/intent';
 import type { UserTitle } from '../types';
 
 const kidsFilm = { 'genre:Animation': 1, 'genre:Family': 1, 'aspect:animated': 1, 'aspect:kids': 0.6 };
@@ -121,5 +122,45 @@ describe('Home rows', () => {
     const items = [t(1, 95), t(2, 94), t(3, 93), t(4, 92), t(5, 91), t(6, 70, 35), t(7, 50, 99)];
     const out = homeOrder(items, { variety: true }).map((x) => x.breakdown.score);
     expect(out).toEqual([95, 94, 93, 92, 70, 91, 50]);
+  });
+});
+
+describe('Searching a person by name', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { isPersonName } = require('../engine') as typeof import('../engine');
+  const { normalizeCredits } = require('../api/tmdb') as typeof import('../api/tmdb');
+
+  it('recognises a typed name, with or without accents and middle names', () => {
+    expect(isPersonName('denis villeneuve', 'Denis Villeneuve')).toBe(true);
+    expect(isPersonName('Alejandro Inarritu', 'Alejandro González Iñárritu')).toBe(true);
+    expect(isPersonName('villeneuve', 'Denis Villeneuve')).toBe(false);
+    expect(isPersonName('no country', 'Denis Villeneuve')).toBe(false);
+  });
+
+  it('lists what they directed, wrote and acted in, most popular first', () => {
+    const cr = normalizeCredits({
+      crew: [
+        { id: 1, media_type: 'movie', title: 'Small', job: 'Director', department: 'Directing', popularity: 5 },
+        { id: 2, media_type: 'movie', title: 'Big', job: 'Director', department: 'Directing', popularity: 50 },
+        { id: 2, media_type: 'movie', title: 'Big', job: 'Screenplay', department: 'Writing', popularity: 50 },
+        { id: 3, media_type: 'movie', title: 'Made', job: 'Producer', department: 'Production', popularity: 90 },
+      ],
+      cast: [
+        { id: 4, media_type: 'movie', title: 'Cameo', character: 'Man', popularity: 9 },
+        { id: 5, media_type: 'tv', name: 'Talk Show', character: 'Self', popularity: 99 },
+      ],
+    });
+    expect(cr.directed.map((t) => t.title)).toEqual(['Big', 'Small']);
+    expect(cr.wrote.map((t) => t.title)).toEqual(['Big']);
+    expect(cr.acted.map((t) => t.title)).toEqual(['Cameo']);
+  });
+
+  it('reads "sexy … thriller or horror" as either genre with sex/nudity', () => {
+    const it2 = parseIntent('I want a sexy thriller or horror under 100 mins movie');
+    expect(it2.genres).toEqual(expect.arrayContaining(['Thriller', 'Horror']));
+    expect(it2.genreMode).toBe('any');
+    expect(it2.traits).toContain('sexual');
+    expect(parseIntent('a thriller and horror').genreMode).toBeUndefined();
+    expect(parseIntent('a thriller with no nudity').avoidTraits).toContain('sexual');
   });
 });

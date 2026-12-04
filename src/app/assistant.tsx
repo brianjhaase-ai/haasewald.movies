@@ -5,11 +5,11 @@ import { Alert, FlatList, KeyboardAvoidingView, Pressable, View } from 'react-na
 import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { interpret, selectAndExplain } from '@/lib/ai/assistant';
-import { PHONE_MAX_PICKS, phoneAiReady, phoneAiStatus, phoneInterpret, phoneSelect } from '@/lib/ai/phone';
+import { PHONE_MAX_PICKS, isPolicyRefusal, phoneAiReady, phoneAiStatus, phoneInterpret, phoneSelect } from '@/lib/ai/phone';
 import { addAssistantMessage, clearAssistantMessages, getAssistantMessages } from '@/lib/db/repo';
 import { candidatesForIntent, loadCtx } from '@/lib/engine';
 import { describeCriteria } from '@/lib/search/criteria';
-import { parseIntent, type Intent } from '@/lib/search/intent';
+import { parseIntent, withExplicit, type Intent } from '@/lib/search/intent';
 import { getSecret } from '@/lib/secrets';
 import { tmdb } from '@/lib/services';
 import type { AvailabilityClass, MediaType } from '@/lib/types';
@@ -107,7 +107,11 @@ export default function Assistant() {
           intent = await phoneInterpret(text, parseIntent(text), lastIntent);
           usedAi = true;
         } catch (e) {
-          notes.push(`Your phone’s AI couldn’t help this time (${(e as Error).message}). Used the built-in reader instead.`);
+          notes.push(
+            isPolicyRefusal(e)
+              ? 'Google’s content filter on your phone declined this wording, so the built-in reader read your request.'
+              : `Your phone’s AI couldn’t help this time (${(e as Error).message}). Used the built-in reader instead.`,
+          );
           intent = parseIntent(text);
         }
       } else if (useAi) {
@@ -121,6 +125,7 @@ export default function Assistant() {
       } else {
         intent = parseIntent(text);
       }
+      intent = withExplicit(intent, text);
       setBusy('Searching your services and checking availability…');
       const { results, notes: n2, criteria } = await candidatesForIntent(intent);
       notes.push(...n2, ...intent.notes.filter((x) => !n2.includes(x)));
@@ -154,7 +159,8 @@ export default function Assistant() {
             picks.push(...results.filter((t) => !chosen.has(t.key)).slice(0, intent.count - picks.length).map((t) => snap(t, t.explanation.slice(0, 2).join(' '))));
           }
         } catch (e) {
-          notes.push(`AI ranking unavailable (${(e as Error).message}). Showing locally ranked results.`);
+          const msg = (e as Error).message;
+          notes.push(msg.startsWith('Google’s') ? `${msg}.` : `AI ranking unavailable (${msg}). Showing locally ranked results.`);
         }
       } else if (results.length && usedAi) {
         setBusy('Choosing the best fits…');
@@ -184,7 +190,7 @@ export default function Assistant() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior="padding">
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: S.pad, flexDirection: 'row', alignItems: 'center' }}>
+      <View style={{ paddingTop: insets.top + 8, paddingBottom: 6, paddingHorizontal: S.pad, flexDirection: 'row', alignItems: 'center', backgroundColor: C.bg, zIndex: 2, elevation: 2 }}>
         <Pressable
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           hitSlop={12}

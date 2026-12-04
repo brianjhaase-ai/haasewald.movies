@@ -473,6 +473,41 @@ export function blockedTrait(t: Pick<ScoredTitle, 'features' | 'detail'>, profil
   return null;
 }
 
+const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+
+/** True when what was typed is this person's name (full name, or at least first and last name). */
+export function isPersonName(typed: string, name: string): boolean {
+  const t = plain(typed);
+  const n = plain(name);
+  if (!t || !n) return false;
+  if (t === n) return true;
+  // "villeneuve" alone is too loose; two or more words that all appear in the name are enough.
+  const words = t.split(' ');
+  return words.length >= 2 && words.every((w) => n.split(' ').includes(w));
+}
+
+/** The titles of the person whose name was typed (directed first, then written, then acted in). */
+async function personTitles(q: string, mediaType: SearchCriteria['mediaType']): Promise<{ titles: TitleSummary[]; note: string } | null> {
+  if (!tmdb.personCredits || q.split(/\s+/).length < 2) return null;
+  const people = await tmdb.searchPerson(q).catch(() => []);
+  const p = people.find((x) => isPersonName(q, x.name));
+  if (!p) return null;
+  const cr = await tmdb.personCredits(p.id).catch(() => null);
+  if (!cr) return null;
+  const kind = (s: TitleSummary) => mediaType === 'both' || s.mediaType === mediaType;
+  const directed = cr.directed.filter(kind);
+  const wrote = cr.wrote.filter(kind);
+  const acted = cr.acted.filter(kind);
+  const titles = [...directed.slice(0, 30), ...wrote.slice(0, 15), ...acted.slice(0, 30)];
+  if (!titles.length) return null;
+  const roles = [directed.length ? 'directed' : '', wrote.length && !directed.length ? 'written' : '', acted.length ? 'with' : ''].filter(Boolean);
+  const note =
+    roles[0] === 'directed' || roles[0] === 'written'
+      ? `Showing titles ${roles[0]} by ${p.name} first${acted.length ? `, then ones ${p.name} acted in` : ''}.`
+      : `Showing titles with ${p.name} first.`;
+  return { titles, note };
+}
+
 /** TMDB keyword ids for a trait (Filters › Traits), from its keyword names; exact names only. */
 async function traitKeywordIds(key: string): Promise<number[]> {
   const names = SEARCH_TRAITS.find((t) => t.key === key)?.keywords ?? [];
@@ -571,12 +606,21 @@ export async function runSearch(c: SearchCriteria, opts: { pages?: number; start
       )
       .map((u) => ({ mediaType: u.mediaType, id: u.id, title: u.title, posterPath: u.posterPath, year: u.year, genreIds: [] }));
   } else if (c.query?.trim()) {
+    // A person's name (director, writer or actor): their titles first, then any titles with those words.
+    if ((opts.startPage ?? 1) === 1) {
+      const who = await personTitles(c.query.trim(), c.mediaType);
+      if (who) {
+        summaries.push(...who.titles);
+        notes.push(who.note);
+      }
+    }
     for (let p = 1; p <= pages; p++) {
       const r = await tmdb.search(c.query.trim(), c.mediaType, p);
       summaries.push(...r.results);
       if (p >= r.totalPages) break;
       exhausted = false;
     }
+    summaries = [...new Map(summaries.map((s) => [keyOf(s), s])).values()];
   } else if (c.similarTo?.length) {
     for (const s of c.similarTo) {
       summaries.push(...(await tmdb.recommendations(s.mediaType, s.id).catch(() => [])));
@@ -661,6 +705,9 @@ export async function resolveGenres(names: string[], mediaType: MediaType, notes
   return Array.from(new Set(ids));
 }
 
+/** Traits a request can require outright; softer ones (dark, tense…) only steer the ranking. */
+const ASK_WANT_TRAITS = ['sexual', 'violent', 'gross', 'scary'];
+
 export async function intentToCriteria(intent: Intent, mediaType: MediaType): Promise<{ criteria: SearchCriteria; notes: string[] }> {
   const ctx = await loadCtx();
   const notes: string[] = [...intent.notes];
@@ -712,7 +759,7 @@ export async function intentToCriteria(intent: Intent, mediaType: MediaType): Pr
   const criteria: SearchCriteria = {
     mediaType,
     genreIds,
-    genreMode: 'all',
+    genreMode: intent.genreMode ?? 'all',
     excludeGenreIds,
     keywordIds,
     keywordNames,
@@ -729,6 +776,13 @@ export async function intentToCriteria(intent: Intent, mediaType: MediaType): Pr
     watched: intent.includeWatched ? 'any' : 'unwatched',
     sort: 'personal',
   };
+  // Content the request names outright ("sexy", "scary", "no violence") is searched for like
+  // Filters › Traits: TMDB keywords find it, and titles without it are left out.
+  const traitKeys = new Set(SEARCH_TRAITS.map((t) => t.key));
+  const want = intent.traits.filter((k) => ASK_WANT_TRAITS.includes(k));
+  const avoid = intent.avoidTraits.filter((k) => traitKeys.has(k) && !want.includes(k));
+  if (want.length) criteria.wantTraits = Array.from(new Set(want));
+  if (avoid.length) criteria.avoidTraits = Array.from(new Set(avoid));
   return { criteria, notes };
 }
 

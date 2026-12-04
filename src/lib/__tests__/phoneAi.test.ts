@@ -2,7 +2,7 @@ import { buildProfile } from '../recommend/profile';
 import { EMPTY_INTENT, parseIntent } from '../search/intent';
 
 // A stand-in for the phone's built-in AI: answers are queued per test.
-const answers: string[] = [];
+const answers: (string | Error)[] = [];
 const prompts: string[] = [];
 let status = 'available';
 jest.mock('../../../modules/on-device-ai', () => ({
@@ -11,7 +11,9 @@ jest.mock('../../../modules/on-device-ai', () => ({
     download: jest.fn(async () => 'available'),
     generate: jest.fn(async (prompt: string) => {
       prompts.push(prompt);
-      return answers.shift() ?? '';
+      const a = answers.shift() ?? '';
+      if (a instanceof Error) throw a;
+      return a;
     }),
   },
 }));
@@ -69,6 +71,27 @@ describe('phone AI', () => {
     expect(r.picks.map((p) => p.title.key)).toEqual(['movie:2']);
     expect(r.dropped).toBe(1);
     expect(r.intro).toBe('Heists!');
+  });
+
+  test('when Google’s filter refuses, it asks again without the wording or plot summaries', async () => {
+    answers.push(new Error('GenAiException: [ErrorCode 4] Request doesn\'t pass certain policy check.'));
+    answers.push('{"intro": "Two picks", "picks": [{"id": "c1", "reason": "fits"}]}');
+    const r = await phoneSelect('a sexy thriller', { ...EMPTY_INTENT, count: 3 }, [fake(1), fake(2)], buildProfile([]));
+    expect(r.picks.map((p) => p.title.key)).toEqual(['movie:1']);
+    expect(prompts[1]).not.toContain('sexy');
+    expect(prompts[1]).not.toContain('A heist.');
+  });
+
+  test('a second refusal says so plainly', async () => {
+    answers.push(new Error('[ErrorCode 4] policy check'), new Error('[ErrorCode 4] policy check'));
+    await expect(phoneSelect('x', { ...EMPTY_INTENT, count: 3 }, [fake(1)], buildProfile([]))).rejects.toThrow(/content filter/);
+  });
+
+  test('"or" between genres means either one', async () => {
+    answers.push('{"genres": ["Thriller", "Horror"]}');
+    const out = await phoneInterpret('a sexy thriller or horror movie', parseIntent('a sexy thriller or horror movie'), null);
+    expect(out.genreMode).toBe('any');
+    expect(out.traits).toContain('sexual');
   });
 
   test('an unreadable answer is an error (the app then falls back)', async () => {

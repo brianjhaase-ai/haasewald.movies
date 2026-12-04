@@ -6,6 +6,8 @@
 export interface Intent {
   mediaType: 'movie' | 'tv' | 'both';
   genres: string[];
+  /** 'any' when the request said "thriller or horror"; otherwise every genre must match. */
+  genreMode?: 'all' | 'any';
   excludeGenres: string[];
   keywords: string[]; // themes to look up as TMDB keywords
   traits: string[]; // aspect keys to favour (see ASPECTS)
@@ -85,6 +87,20 @@ function num(s: string): number | null {
   return NUMBER_WORDS[s] ?? null;
 }
 
+/**
+ * Whatever reader understood the request, keep what it said outright: "thriller or horror" means
+ * either genre, and "sexy" / "no violence" stay as traits even if an AI left them out.
+ */
+export function withExplicit(intent: Intent, input: string): Intent {
+  const plain = parseIntent(input);
+  const out = { ...intent };
+  if (!out.genreMode && out.genres.length > 1 && /\b(or|either)\b/i.test(input)) out.genreMode = 'any';
+  const content = ['sexual', 'violent', 'gross', 'scary'];
+  out.traits = Array.from(new Set([...out.traits, ...plain.traits.filter((t) => content.includes(t))]));
+  out.avoidTraits = Array.from(new Set([...out.avoidTraits, ...plain.avoidTraits.filter((t) => content.includes(t))]));
+  return out;
+}
+
 /** Rule-based parser used when AI is off or unavailable. */
 export function parseIntent(input: string, now = new Date()): Intent {
   const text = ` ${input.toLowerCase().replace(/[“”]/g, '"')} `;
@@ -126,12 +142,16 @@ export function parseIntent(input: string, now = new Date()): Intent {
     if (/violent|gory|gore/.test(m[1])) it.avoidTraits.push('violent');
     if (/slow/.test(m[1])) it.avoidTraits.push('slow-pacing');
     if (/dark|depressing|bleak/.test(m[1])) it.avoidTraits.push('dark-tone');
+    if (/\bsex|nudity|nude|erotic|steamy/.test(m[1])) it.avoidTraits.push('sexual');
+    if (/scary|horror|frightening/.test(m[1])) it.avoidTraits.push('scary');
   }
   let positive = rest;
   for (const s of excludedSpans) positive = positive.replace(s, ' ');
   for (const [re, g] of GENRE_WORDS) {
     if (re.test(positive) && !it.excludeGenres.includes(g)) it.genres.push(g);
   }
+  // "thriller or horror": either genre will do.
+  if (it.genres.length > 1 && /\bor\b|\beither\b/.test(positive)) it.genreMode = 'any';
   // "War" false positive in "wwii" handled; "drama" in "historical drama" keeps both History + Drama.
 
   // Traits / tone
@@ -148,6 +168,7 @@ export function parseIntent(input: string, now = new Date()): Intent {
     it.traits.push('satisfying-ending');
     it.notes.push('Endings aren’t in any database; without AI, this only uses titles you tagged yourself.');
   }
+  if (/\bsexy|\bsteamy|\berotic|\bsensual|\bsex scenes?\b|\bnudity/.test(positive)) it.traits.push('sexual');
   if (/\btense\b|\bsuspenseful|\bedge of/.test(positive)) it.traits.push('tense');
   if (/\bslow burn|\bslow-burn/.test(positive)) it.traits.push('slow-pacing');
   if (/\bfast[- ]paced|\bpropulsive/.test(positive)) it.traits.push('fast-paced');

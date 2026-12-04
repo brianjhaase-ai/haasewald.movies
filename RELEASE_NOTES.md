@@ -1,3 +1,11 @@
+Version 2.0.3: director search, Ask understands "or" and "sexy"
+
+- Search: typing a person's full name (e.g. "Christopher Nolan") now lists the films and shows they directed first, then ones they wrote or acted in, followed by the usual title matches.
+- Ask: "thriller or horror" now means either genre (it used to require both).
+- Ask: "sexy", "steamy", "erotic" or "sensual" look for titles with sex / nudity the same way the Search filter does; "no nudity", "no violence" or "not scary" leave those out.
+- Ask: when Google's content filter on the phone refuses to rank the results, the app asks it again without your wording and the plot summaries; if it still refuses, a plain note says so and the app ranks them itself.
+- Ask: the top of the screen no longer shows stray text from the list scrolling underneath.
+
 Version 2.0.2: trait filters that work, more results on screen
 
 - Search › Filters › Traits: looking for a trait now asks the film database for titles tagged with it (for Sex / nudity: "nudity", "sex scene", "erotic thriller"…; Scary, Romance and Action use their genre), so the results really have it. Only a title clearly showing a second trait you look for is kept. Avoiding a trait leaves its tagged titles out of the search itself.

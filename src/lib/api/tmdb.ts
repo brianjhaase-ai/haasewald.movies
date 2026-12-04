@@ -197,6 +197,32 @@ export function normalizeProviders(json: Json, region: string, fetchedAt = Date.
   return { region, source: 'tmdb-justwatch', offers, pageLink: entry?.link ?? null, fetchedAt };
 }
 
+export interface PersonCredits {
+  directed: TitleSummary[]; // Director (movies) or Creator / Director (TV)
+  wrote: TitleSummary[];
+  acted: TitleSummary[];
+}
+
+/** Turns TMDB's combined_credits into the person's titles, most popular first, each list without repeats. */
+export function normalizeCredits(j: Json): PersonCredits {
+  const byPop = (a: Json, b: Json) => (b.popularity ?? 0) - (a.popularity ?? 0) || (b.vote_count ?? 0) - (a.vote_count ?? 0);
+  const list = (rows: Json[]) => {
+    const seen = new Set<string>();
+    return [...rows]
+      .sort(byPop)
+      .map((r) => normalizeSummary(r))
+      .filter((x): x is TitleSummary => !!x && !seen.has(`${x.mediaType}:${x.id}`) && !!seen.add(`${x.mediaType}:${x.id}`));
+  };
+  const crew: Json[] = j.crew ?? [];
+  // TV talk shows and award shows list everyone; leave out appearances as "self".
+  const cast: Json[] = (j.cast ?? []).filter((c: Json) => !/\bself\b|himself|herself/i.test(c.character ?? ''));
+  return {
+    directed: list(crew.filter((c) => c.job === 'Director' || c.job === 'Creator' || c.department === 'Creator')),
+    wrote: list(crew.filter((c) => c.department === 'Writing')),
+    acted: list(cast),
+  };
+}
+
 export interface TmdbClient {
   hasKey(): Promise<boolean>;
   testKey(key?: string): Promise<boolean>;
@@ -211,6 +237,8 @@ export interface TmdbClient {
   similar(mediaType: MediaType, id: number): Promise<TitleSummary[]>;
   searchKeyword(q: string): Promise<{ id: number; name: string }[]>;
   searchPerson(q: string): Promise<{ id: number; name: string; knownFor?: string }[]>;
+  /** What a person directed or wrote (crew) and acted in (cast), movies and TV. */
+  personCredits?(id: number): Promise<PersonCredits>;
   trending(mediaType: MediaType): Promise<TitleSummary[]>;
   findByImdbId(imdbId: string): Promise<TitleSummary | null>;
   season(tvId: number, season: number): Promise<Episode[]>;
@@ -385,6 +413,7 @@ export function createTmdbClient(getKey: () => Promise<string | null>, cache: KV
           knownFor: p.known_for_department,
         })),
       ),
+    personCredits: (id) => cached(`tmdb:pcredits:${id}`, 7 * DAY, async () => normalizeCredits(await authed(`/person/${id}/combined_credits`))),
     season: (tvId, season) =>
       cached(`tmdb:season:${tvId}:${season}`, DAY, async () => {
         const j = await authed(`/tv/${tvId}/season/${season}`);

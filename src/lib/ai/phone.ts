@@ -140,10 +140,11 @@ export function mergePhoneIntent(base: Intent, raw: Record<string, unknown> | nu
   if (exclude.length) out.excludeGenres = exclude;
   const keywords = strList(raw.keywords, 3).filter((k) => k.length <= 40);
   if (keywords.length) out.keywords = keywords;
+  // The built-in reader's traits stay too: the AI sometimes leaves out what the request said outright ("sexy").
   const traits = strList(raw.traits).filter((t) => TRAITS.includes(t));
-  if (traits.length) out.traits = traits;
+  if (traits.length) out.traits = Array.from(new Set([...traits, ...base.traits]));
   const avoid = strList(raw.avoidTraits).filter((t) => TRAITS.includes(t));
-  if (avoid.length) out.avoidTraits = avoid;
+  if (avoid.length) out.avoidTraits = Array.from(new Set([...avoid, ...base.avoidTraits]));
   const yearFrom = num(raw.yearFrom, 1900, 2100);
   if (yearFrom != null) out.yearFrom = yearFrom;
   const yearTo = num(raw.yearTo, 1900, 2100);
@@ -163,10 +164,17 @@ export function mergePhoneIntent(base: Intent, raw: Record<string, unknown> | nu
 }
 
 export async function phoneInterpret(message: string, base: Intent, previous: Intent | null): Promise<Intent> {
-  return mergePhoneIntent(base, extractJson(await ask(interpretPrompt(message, previous), 0.1)));
+  const out = mergePhoneIntent(base, extractJson(await ask(interpretPrompt(message, previous), 0.1)));
+  if (out.genres.length > 1 && /\b(or|either)\b/i.test(message)) out.genreMode = 'any';
+  return out;
 }
 
-function shortLine(t: ScoredTitle, id: string): string {
+/** Google's on-device safety filter refused the prompt ("doesn't pass certain policy check"). */
+export function isPolicyRefusal(e: unknown): boolean {
+  return /policy|ErrorCode 4\b/i.test(String((e as Error)?.message ?? e));
+}
+
+function shortLine(t: ScoredTitle, id: string, plain = false): string {
   const d = t.detail;
   return [
     `${id}: ${d.title} (${d.year ?? '?'}${d.mediaType === 'tv' ? ', TV' : ''})`,
@@ -175,24 +183,26 @@ function shortLine(t: ScoredTitle, id: string): string {
     d.certification ? `rated ${d.certification}` : '',
     t.ratings?.imdbRating ? `IMDb ${t.ratings.imdbRating}` : d.tmdbRating ? `rated ${d.tmdbRating.toFixed(1)}` : '',
     `match ${Math.round(t.breakdown.score)}`,
-    d.overview ? d.overview.slice(0, 140) : '',
+    d.overview && !plain ? d.overview.slice(0, 140) : '',
   ]
     .filter(Boolean)
     .join(' | ');
 }
 
-export function selectPrompt(message: string, pool: ScoredTitle[], ids: string[], want: number, profile: Profile): string {
+export function selectPrompt(message: string, pool: ScoredTitle[], ids: string[], want: number, profile: Profile, plain = false): string {
   return [
     `Pick the ${want} best titles for this request, ONLY from the list below, by id. Answer with JSON only:`,
     '{"intro": "one short sentence", "picks": [{"id": "c1", "reason": "one short sentence, max 20 words"}]}',
     'Use only facts in the list. Prefer a higher match unless the request points elsewhere.',
     `What they like: ${profileSummary(profile).split('\n').slice(0, 3).join(' ').slice(0, 500)}`,
-    limitsSummary(profile),
-    `Request: ${message}`,
+    plain ? '' : limitsSummary(profile),
+    plain ? 'Request: the best movie night picks from this list for them.' : `Request: ${message}`,
     'List:',
-    ...pool.map((t, i) => shortLine(t, ids[i])),
+    ...pool.map((t, i) => shortLine(t, ids[i], plain)),
     'JSON:',
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 export async function phoneSelect(message: string, intent: Intent, candidates: ScoredTitle[], profile: Profile): Promise<{ intro: string; picks: AiPick[]; dropped: number }> {
@@ -200,7 +210,21 @@ export async function phoneSelect(message: string, intent: Intent, candidates: S
   const ids = pool.map((_, i) => `c${i + 1}`);
   const byId = new Map(ids.map((id, i) => [id, pool[i]]));
   const want = Math.min(intent.count, PHONE_MAX_PICKS);
-  const raw = extractJson(await ask(selectPrompt(message, pool, ids, want, profile), 0.3));
+  let text: string;
+  try {
+    text = await ask(selectPrompt(message, pool, ids, want, profile), 0.3);
+  } catch (e) {
+    // Google's safety filter can refuse a request's wording or the plot summaries; ask again with
+    // only titles, genres and numbers (the search has already applied the request's filters).
+    if (!isPolicyRefusal(e)) throw e;
+    try {
+      text = await ask(selectPrompt(message, pool, ids, want, profile, true), 0.3);
+    } catch (e2) {
+      if (isPolicyRefusal(e2)) throw new Error('Google’s content filter on your phone declined to rank these, so the app ranked them itself');
+      throw e2;
+    }
+  }
+  const raw = extractJson(text);
   if (!raw || !Array.isArray(raw.picks)) throw new Error('the phone’s AI gave an answer the app couldn’t read');
   const picks = (raw.picks as unknown[])
     .filter((p): p is { id: string; reason?: unknown } => !!p && typeof (p as { id?: unknown }).id === 'string')
