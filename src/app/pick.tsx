@@ -9,7 +9,7 @@ import { imageUrl } from '@/lib/api/tmdb';
 import { getPeople, getUserTitle, upsertUserTitle } from '@/lib/db/repo';
 import { PICK_TIERS, diversify, loadCtx, othersSaw, profileFor, rememberFeatures, runSearch, setSeen, sortResults, type ForWhom, type ScoredTitle } from '@/lib/engine';
 import type { MediaType } from '@/lib/types';
-import { Chip, Empty, ErrorBox, Loading, ProviderBadge, ScoreBadge, openTitle } from '@/ui/components';
+import { Chip, Empty, ErrorBox, Loading, ProviderBadge, PublicRatings, ScoreBadge, openTitle } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
 import { WhoChips } from '@/ui/WhoChips';
@@ -194,7 +194,10 @@ export default function Pick() {
               />
               <LinearGradient colors={['#020A2600', '#020A26EE']} locations={[0.5, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
               <View style={{ position: 'absolute', left: 14, right: 14, bottom: 12 }}>
-                <Text style={[T.label, { color: C.accent }]}>Pick {index + 1}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Text style={[T.label, { color: C.accent }]}>Pick {index + 1}</Text>
+                  <PublicRatings t={t} />
+                </View>
                 <Text style={[T.display, { marginTop: 4 }]} numberOfLines={2}>{t.detail.title}</Text>
                 <Text style={[T.small, { color: C.textDim }]}>
                   {[t.detail.year, t.detail.runtime ? `${t.detail.runtime} min` : null, t.detail.genres.slice(0, 3).map((g) => g.name).join(' · ')].filter(Boolean).join(' · ')}

@@ -137,6 +137,7 @@ export function TitleCard({ t, width = 128 }: { t: ScoredTitle; width?: number; 
       <View>
         <Poster path={d.posterPath} width={width} />
         {isSeen(t.user) && <SeenMark />}
+        <PosterRating t={t} />
       </View>
       <Text numberOfLines={2} style={styles.cardTitle}>
         {d.title}
@@ -226,7 +227,10 @@ export function TitleListItem({ t, right, footer }: { t: ScoredTitle; right?: Re
   return (
     <Pressable onPress={() => openTitle(d.mediaType, d.id)} style={({ pressed }) => [styles.listItem, pressed && { backgroundColor: C.cardHi }]}>
       <View style={{ alignItems: 'center' }}>
-        <Poster path={d.posterPath} width={76} />
+        <View>
+          <Poster path={d.posterPath} width={76} />
+          <PosterRating t={t} small />
+        </View>
         <View style={{ marginTop: 8 }}>
           <SeenButton t={t} />
         </View>
@@ -245,7 +249,6 @@ export function TitleListItem({ t, right, footer }: { t: ScoredTitle; right?: Re
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
           <ScoreBadge score={t.breakdown.score} />
-          <RatingsInline t={t} />
         </View>
         {t.explanation[0] ? (
           <Text style={[T.small, { marginTop: 8, color: C.textDim, lineHeight: 18 }]} numberOfLines={2}>
@@ -256,6 +259,46 @@ export function TitleListItem({ t, right, footer }: { t: ScoredTitle; right?: Re
       </View>
       {right}
     </Pressable>
+  );
+}
+
+/** Published ratings in short form: "IMDb 7.7 · RT 94%", or TMDB's when IMDb isn't known. */
+export function publicRatingText(t: Pick<ScoredTitle, 'ratings' | 'detail'>, short = false): string {
+  const parts: string[] = [];
+  const imdb = t.ratings?.imdbRating;
+  if (imdb != null) parts.push(`IMDb ${imdb.toFixed(1)}`);
+  const rt = t.ratings?.rottenTomatoes;
+  if (rt && !(short && parts.length)) parts.push(`RT ${rt}`);
+  if (!parts.length && t.detail.tmdbRating) parts.push(`TMDB ${t.detail.tmdbRating.toFixed(1)}`);
+  return parts.join(' · ');
+}
+
+/** A star and the published ratings, next to a title. */
+export function PublicRatings({ t, short, style }: { t: Pick<ScoredTitle, 'ratings' | 'detail'>; short?: boolean; style?: StyleProp<ViewStyle> }) {
+  const text = publicRatingText(t, short);
+  if (!text) return null;
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: 'center' }, style]} accessibilityLabel={`Published ratings: ${text}`}>
+      <Ionicons name="star" size={short ? 11 : 13} color={C.accent} />
+      <Text style={{ color: C.text, fontSize: short ? 12 : 13, fontWeight: '700', marginLeft: 4 }} numberOfLines={1}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+/** The published rating on a poster's top-right corner (IMDb, or TMDB when IMDb isn't known). */
+export function PosterRating({ t, small }: { t: Pick<ScoredTitle, 'ratings' | 'detail'>; small?: boolean }) {
+  const imdb = t.ratings?.imdbRating;
+  const text = imdb != null ? `IMDb ${imdb.toFixed(1)}` : t.detail.tmdbRating ? `TMDB ${t.detail.tmdbRating.toFixed(1)}` : '';
+  if (!text) return null;
+  return (
+    <View style={[styles.posterRating, small && { top: 4, right: 4, paddingHorizontal: 5 }]} accessibilityLabel={`Published rating: ${text}`}>
+      <Ionicons name="star" size={small ? 9 : 10} color={C.accent} />
+      <Text style={[styles.posterRatingText, small && { fontSize: 10 }]} numberOfLines={1}>
+        {text}
+      </Text>
+    </View>
   );
 }
 
@@ -437,6 +480,8 @@ export function Notes({ notes }: { notes: string[] }) {
 const styles = StyleSheet.create({
   posterFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   seenMark: { position: 'absolute', top: 6, left: 6, flexDirection: 'row', alignItems: 'center', backgroundColor: C.ok, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 3, gap: 2 },
+  posterRating: { position: 'absolute', top: 6, right: 6, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#020A26D9', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 3, borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF33' },
+  posterRatingText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
   seenMarkText: { color: '#020A26', fontSize: 11.5, fontWeight: '800' },
   seenButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 30, minWidth: 74, borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF26', borderRadius: 999, paddingHorizontal: 8, backgroundColor: 'transparent' },
   seenButtonOn: { borderColor: `${C.ok}66`, backgroundColor: 'transparent' },

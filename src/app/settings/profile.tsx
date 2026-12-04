@@ -6,7 +6,7 @@ import { analyzeProfile, type ProfileAnalysis } from '@/lib/ai/assistant';
 import { phoneAiReady, phoneAnalyzeProfile } from '@/lib/ai/phone';
 import { setOverride } from '@/lib/db/repo';
 import { loadCtx } from '@/lib/engine';
-import { ASPECTS, FEATURE_KIND_LABEL, featureKind, featureLabel } from '@/lib/recommend/features';
+import { ASPECTS, ASPECT_BY_KEY, BLOCKABLE, FEATURE_KIND_LABEL, featureKind, featureLabel } from '@/lib/recommend/features';
 import type { FeatureStat } from '@/lib/recommend/profile';
 import { getSecret } from '@/lib/secrets';
 import { Button, Card, Chip, Empty, Loading, SectionTitle } from '@/ui/components';
@@ -106,6 +106,26 @@ export default function ProfileScreen() {
         {aiErr ? <Text style={[T.small, { color: C.danger, marginTop: 6 }]}>{aiErr}</Text> : null}
         <Button label={ai ? 'Run again' : 'Review my profile'} kind="secondary" icon="sparkles-outline" onPress={runAi} loading={aiBusy} style={{ marginTop: 10, alignSelf: 'flex-start' }} />
       </Card>
+
+      <SectionTitle>Never show me</SectionTitle>
+      <Text style={[T.small, { marginBottom: 8 }]}>
+        Ticked kinds are left out of Home, Quick pick, Ask and suggestions (you can still find them by typing a title or picking that genre in Search). The app also ticks a kind by itself when you keep turning it down; tap to untick.
+      </Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {Object.keys(BLOCKABLE).map((k) => {
+          const a = p.avoid.find((x) => x.trait === k);
+          const label = ASPECT_BY_KEY[k]?.label ?? k;
+          return (
+            <Chip
+              key={k}
+              label={a ? `🚫 ${label}${a.why === 'learned' ? ' (learned)' : ''}` : label}
+              selected={!!a}
+              color={C.danger}
+              onPress={() => setOverride({ feature: `aspect:${k}`, weight: a ? 0 : -0.8 })}
+            />
+          );
+        })}
+      </View>
 
       <SectionTitle>Tell it directly</SectionTitle>
       <Text style={[T.small, { marginBottom: 8 }]}>Tap a trait to cycle: like → dislike → no preference.</Text>

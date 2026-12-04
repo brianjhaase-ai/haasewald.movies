@@ -1,5 +1,5 @@
 import type { UserTitle } from '../types';
-import { ASPECT_BY_KEY, featureKind, type FeatureVec } from './features';
+import { ASPECT_BY_KEY, BLOCKABLE, BLOCK_MIN, featureKind, type FeatureVec } from './features';
 
 export interface FeatureOverride {
   feature: string;
@@ -35,6 +35,15 @@ export interface Profile {
   feedbackCount: number;
   runtimeRange?: [number, number];
   yearRange?: [number, number];
+  /** Kinds of title never to suggest: set by you, or learned from repeated dislikes. */
+  avoid: AvoidTrait[];
+}
+
+export interface AvoidTrait {
+  trait: string; // aspect key, e.g. "kids"
+  why: 'you' | 'learned';
+  /** Titles you turned down that had it (for the explanation). */
+  count: number;
 }
 
 /** Turn an interaction record into a single signal in [-1, 1]. Returns null if no signal. */
@@ -79,6 +88,11 @@ export function buildProfile(
   const likedRuntimes: number[] = [];
   const likedYears: number[] = [];
   let feedbackCount = 0;
+  // Per blockable trait: titles you disliked / turned down that had it, ones you liked, and how
+  // often you ticked it as the reason.
+  const blockNeg: Record<string, number> = {};
+  const blockPos: Record<string, number> = {};
+  const blockTagged: Record<string, number> = {};
 
   const bump = (k: string, v: number, title: string) => {
     if (Math.abs(v) < 1e-6) return;
@@ -91,7 +105,17 @@ export function buildProfile(
     const signal = signalFor(user);
     if (signal === null) continue;
     feedbackCount++;
-    const tags = (user.tags ?? []).filter((t) => ASPECT_BY_KEY[t]);
+    // "fantasy-scifi" (0.1.27 only) became two separate traits.
+    const tags = [...new Set((user.tags ?? []).flatMap((t) => (t === 'fantasy-scifi' ? ['scifi', 'fantasy'] : [t])))].filter((t) => ASPECT_BY_KEY[t]);
+    for (const b of Object.keys(BLOCKABLE)) {
+      const tagged = tags.includes(b);
+      const has = tagged || (features?.[`aspect:${b}`] ?? 0) >= BLOCK_MIN;
+      if (!has) continue;
+      if (signal < 0) {
+        blockNeg[b] = (blockNeg[b] ?? 0) + 1;
+        if (tagged) blockTagged[b] = (blockTagged[b] ?? 0) + 1;
+      } else if (signal >= 0.3) blockPos[b] = (blockPos[b] ?? 0) + 1;
+    }
     const tagsAgree = tags.some((t) => {
       const sent = ASPECT_BY_KEY[t].sentiment;
       return sent === 0 || Math.sign(sent) === Math.sign(signal);
@@ -162,6 +186,23 @@ export function buildProfile(
 
   liked.sort((a, b) => b.signal - a.signal);
   disliked.sort((a, b) => a.signal - b.signal);
+
+  // "Never show me": what you said directly (Taste Profile), or learned when you keep turning a kind
+  // of title down: picked as the reason twice (more often than you liked one), or 3+ dislikes and
+  // no likes at all. Saying you like it, or "no preference", in Taste Profile overrides learning.
+  const avoid: AvoidTrait[] = [];
+  for (const b of Object.keys(BLOCKABLE)) {
+    const o = ovMap[`aspect:${b}`];
+    const neg = blockNeg[b] ?? 0;
+    const posN = blockPos[b] ?? 0;
+    const tagged = blockTagged[b] ?? 0;
+    if (o && !o.muted && typeof o.weight === 'number') {
+      if (o.weight <= -0.5) avoid.push({ trait: b, why: 'you', count: neg });
+      continue;
+    }
+    if (o?.muted) continue;
+    if ((tagged >= 2 && tagged > posN) || (neg >= 3 && posN === 0)) avoid.push({ trait: b, why: 'learned', count: neg });
+  }
   const range = (xs: number[]): [number, number] | undefined => {
     if (xs.length < 3) return undefined;
     const s = [...xs].sort((a, b) => a - b);
@@ -174,6 +215,7 @@ export function buildProfile(
     feedbackCount,
     runtimeRange: range(likedRuntimes),
     yearRange: range(likedYears),
+    avoid,
   };
 }
 
@@ -217,6 +259,8 @@ export function combineProfiles(a: Profile, b: Profile): Profile {
     feedbackCount: a.feedbackCount + b.feedbackCount,
     runtimeRange: a.runtimeRange ?? b.runtimeRange,
     yearRange: a.yearRange ?? b.yearRange,
+    // Either person's "never show me" counts.
+    avoid: [...new Map([...a.avoid, ...b.avoid].map((x) => [x.trait, x])).values()],
   };
 }
 
@@ -247,5 +291,6 @@ export function combineMany(profiles: Profile[]): Profile {
     feedbackCount: profiles.reduce((a, p) => a + p.feedbackCount, 0),
     runtimeRange: profiles.find((p) => p.runtimeRange)?.runtimeRange,
     yearRange: profiles.find((p) => p.yearRange)?.yearRange,
+    avoid: [...new Map(profiles.flatMap((p) => p.avoid).map((x) => [x.trait, x])).values()],
   };
 }

@@ -67,7 +67,8 @@ export const ASPECTS: AspectDef[] = [
   { key: 'feel-good', label: 'Feel-good', sentiment: 0 },
   { key: 'action-heavy', label: 'Action-heavy', sentiment: 0 },
   { key: 'superhero', label: 'Superheroes', sentiment: 0 },
-  { key: 'fantasy-scifi', label: 'Sci-fi / fantasy', sentiment: 0 },
+  { key: 'scifi', label: 'Sci-fi', sentiment: 0 },
+  { key: 'fantasy', label: 'Fantasy', sentiment: 0 },
   { key: 'historical', label: 'Period / historical', sentiment: 0 },
   { key: 'musical', label: 'Musical / singing', sentiment: 0 },
   { key: 'animated', label: 'Animated', sentiment: 0 },
@@ -75,6 +76,31 @@ export const ASPECTS: AspectDef[] = [
   { key: 'subtitles', label: 'Subtitles / not in English', sentiment: 0 },
   { key: 'old', label: 'Older (before 1980)', sentiment: 0 },
 ];
+
+/**
+ * Kinds of title you can rule out completely ("Never show me"). Each lists the TMDB genres that
+ * mean it (so searches can leave them out up front); the rest are spotted from keywords.
+ */
+export const BLOCKABLE: Record<string, { movie: number[]; tv: number[] }> = {
+  kids: { movie: [10751], tv: [10762] },
+  animated: { movie: [16], tv: [16] },
+  superhero: { movie: [], tv: [] },
+  scary: { movie: [27], tv: [] },
+  musical: { movie: [10402], tv: [] },
+  scifi: { movie: [878], tv: [] },
+  fantasy: { movie: [14], tv: [] },
+  romantic: { movie: [10749], tv: [] },
+  gross: { movie: [], tv: [] },
+  sexual: { movie: [], tv: [] },
+  violent: { movie: [], tv: [] },
+  historical: { movie: [36], tv: [] },
+  subtitles: { movie: [], tv: [] },
+  old: { movie: [], tv: [] },
+  quirky: { movie: [], tv: [] },
+};
+
+/** How strongly a title has to show a trait (0..1) before "Never show me" hides it. */
+export const BLOCK_MIN = 0.5;
 
 export const ASPECT_BY_KEY = Object.fromEntries(ASPECTS.map((a) => [a.key, a]));
 
@@ -97,6 +123,8 @@ const KEYWORD_ASPECT_HINTS: [RegExp, string][] = [
   [/superhero|based on comic|marvel|dc comics|super power|superpower/, 'superhero'],
   [/musical|singing|singer|song|dance/, 'musical'],
   [/period piece|period drama|19th century|18th century|world war|medieval|ancient|victorian|civil war/, 'historical'],
+  [/outer space|spaceship|space travel|\balien|extraterrestrial|robot|android|artificial intelligence|time travel|dystopia|cyberpunk|futuristic|space opera|cyborg/, 'scifi'],
+  [/magic|wizard|witch|dragon|sorcer|fairy tale|fairy|elves|mythical creature|sword and sorcery|enchant|mythology/, 'fantasy'],
   [/absurd|quirky|offbeat|surreal|deadpan|dark comedy|black comedy|satire/, 'quirky'],
 ];
 
@@ -107,9 +135,9 @@ const GENRE_ASPECT_HINTS: Record<string, [string, number][]> = {
   Horror: [['scary', 0.8]],
   Action: [['action-heavy', 0.6]],
   'Action & Adventure': [['action-heavy', 0.5]],
-  'Science Fiction': [['fantasy-scifi', 0.8]],
-  Fantasy: [['fantasy-scifi', 0.8]],
-  'Sci-Fi & Fantasy': [['fantasy-scifi', 0.8]],
+  'Science Fiction': [['scifi', 0.8]],
+  Fantasy: [['fantasy', 0.8]],
+  'Sci-Fi & Fantasy': [['scifi', 0.4], ['fantasy', 0.4]],
   History: [['historical', 0.7]],
   War: [['historical', 0.5]],
   'War & Politics': [['historical', 0.4]],
@@ -262,6 +290,8 @@ export function suggestTags(text: string): string[] {
   if (/\bsad\b|\bdepressing|\bheartbreaking|\bbleak/.test(t)) out.add('sad');
   if (/\bsex\b|\bsexual|\bnudity|\bnaked|\bsteamy/.test(t)) out.add('sexual');
   if (/\bswear|\bcursing|\bf-word|\blanguage\b|\bprofanity/.test(t)) out.add('swearing');
+  if (/\bsci[- ]?fi\b|\bscience fiction|\baliens?\b|\bspace\b|\brobots?\b/.test(t)) out.add('scifi');
+  if (/\bfantasy\b|\bmagic|\bwizards?\b|\bdragons?\b/.test(t)) out.add('fantasy');
   if (/\bsuperhero|\bmarvel\b/.test(t)) out.add('superhero');
   if (/\bmusical\b|\bsinging\b/.test(t)) out.add('musical');
   if (/\bsubtitle/.test(t)) out.add('subtitles');

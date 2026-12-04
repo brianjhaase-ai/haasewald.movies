@@ -1,3 +1,10 @@
+Version 0.1.28: never show me, phone AI fix, ratings by the title
+
+- New "Never show me" in Profile › Taste Profile: tick kinds of title (made for kids, animated, superheroes, horror, musicals, sci-fi, fantasy, romance and more) and they are left out of Home, Quick pick, Ask and suggestions. The app also ticks one by itself when you turn that kind down three times (with no likes for it), or pick it as the reason twice. Typing a title or picking that genre in Search still finds them.
+- Published ratings (IMDb, or TMDB when IMDb isn't known) now show with a star on the top corner of every poster on Home and in lists, and above the title (with Rotten Tomatoes) on the title page, Home's top pick and Quick pick.
+- Sci-fi and Fantasy are separate reasons now (in "Not for me", the rating screen and your taste profile).
+- Fixed the phone's built-in AI failing with "NullPointerException": the app's release build was renaming a piece Google's AI library looks up by name, so the library never finished setting itself up.
+
 Version 0.1.27: more reasons, English only, newer phone AI
 
 - The phone's built-in AI uses Google's newest library (October 2026). The older one failed on a Pixel 11 with "NullPointerException". If it still fails, the AI Assistant card shows where.

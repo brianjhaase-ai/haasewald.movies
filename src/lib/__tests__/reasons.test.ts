@@ -31,6 +31,19 @@ describe('reasons', () => {
     expect(suggestTags('Great characters and the soundtrack was amazing')).toEqual(expect.arrayContaining(['great-characters', 'great-music']));
   });
 
+  it('keeps sci-fi and fantasy apart', () => {
+    const sf = extractFeatures(detail({ genres: [{ id: 878, name: 'Science Fiction' }], keywords: [{ id: 2, name: 'time travel' }] }));
+    expect(sf['aspect:scifi']).toBeGreaterThan(0);
+    expect(sf['aspect:fantasy']).toBeUndefined();
+    const fa = extractFeatures(detail({ genres: [{ id: 14, name: 'Fantasy' }], keywords: [{ id: 3, name: 'dragon' }] }));
+    expect(fa['aspect:fantasy']).toBeGreaterThan(0);
+    expect(fa['aspect:scifi']).toBeUndefined();
+    const old = { mediaType: 'movie', id: 2, title: 'Y', notInterested: true, tags: ['fantasy-scifi'] } as UserTitle;
+    const p = buildProfile([{ user: old, features: { 'genre:Fantasy': 1 } }]);
+    expect(p.features['aspect:scifi'].learned).toBeLessThan(0);
+    expect(p.features['aspect:fantasy'].learned).toBeLessThan(0);
+  });
+
   it('a "Not for me" with reasons teaches those traits', () => {
     const u = { mediaType: 'movie', id: 1, title: 'X', notInterested: true, tags: ['scary', 'sexual'] } as UserTitle;
     const p = buildProfile([{ user: u, features: { 'genre:Horror': 1, 'aspect:scary': 0.8 } }]);

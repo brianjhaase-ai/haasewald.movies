@@ -8,7 +8,7 @@ import { Text } from '@/ui/Text';
 import { imageUrl } from '@/lib/api/tmdb';
 import { upsertUserTitle, type UserTitlePatch } from '@/lib/db/repo';
 import { getEpisodesSeen } from '@/lib/db/repo';
-import { enrich, getTitle, languageOk, loadCtx, rememberFeatures, setSeen, type TitleBundle } from '@/lib/engine';
+import { blockedTrait, enrich, getTitle, languageOk, loadCtx, rememberFeatures, setSeen, type TitleBundle } from '@/lib/engine';
 import { epLabel, showProgress } from '@/lib/episodes';
 import { isSeen } from '@/lib/seen';
 import { featureLabel, languageName } from '@/lib/recommend/features';
@@ -17,7 +17,7 @@ import { streamingAvailability, tmdb } from '@/lib/services';
 import type { AvailabilitySummary, MediaType } from '@/lib/types';
 import { AvailabilityPanel } from '@/ui/AvailabilityPanel';
 import { NotForMeReasons } from '@/ui/NotForMeReasons';
-import { Card, ErrorBox, Loading, ProviderBadge, ScoreBadge, SectionTitle, TitleRow, type IconName } from '@/ui/components';
+import { Card, ErrorBox, Loading, ProviderBadge, PublicRatings, ScoreBadge, SectionTitle, TitleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { addToPollWithFeedback, useInHousehold } from '@/ui/pollActions';
 import { TrailerPlayer, orderVideos } from '@/ui/TrailerPlayer';
@@ -53,8 +53,8 @@ export default function TitleScreen() {
     const recs = await tmdb.recommendations(mediaType, id).catch(() => []);
     const list = recs.length ? recs : await tmdb.similar(mediaType, id).catch(() => []);
     const enriched = await enrich(list.slice(0, 14), ctx);
-    return enriched.filter((t) => languageOk(ctx, t.detail)).sort((a, b) => b.breakdown.score - a.breakdown.score);
-  }, [mediaType, id], ['subscriptions', 'settings']);
+    return enriched.filter((t) => languageOk(ctx, t.detail) && !blockedTrait(t, ctx.profile)).sort((a, b) => b.breakdown.score - a.breakdown.score);
+  }, [mediaType, id], ['subscriptions', 'settings', 'profile', 'user']);
 
   const epsSeen = useAsync(() => (mediaType === 'tv' ? getEpisodesSeen(id) : Promise.resolve(new Set<string>())), [mediaType, id], ['user']);
 
@@ -92,6 +92,7 @@ export default function TitleScreen() {
         <LinearGradient colors={['#020A2666', '#020A2600', '#020A26AA', C.bg]} locations={[0, 0.25, 0.65, 1]} style={{ position: 'absolute', width: '100%', height: '100%' }} />
         <View style={{ position: 'absolute', left: S.pad, right: S.pad, bottom: 14, flexDirection: 'row', alignItems: 'flex-end' }}>
           <View style={{ flex: 1, paddingRight: 10 }}>
+            <PublicRatings t={{ ...t, ratings: b.ratings ?? t.ratings }} style={{ marginBottom: 6 }} />
             <Text style={[T.display, { textShadowColor: '#000', textShadowRadius: 8 }]} numberOfLines={3}>
               {d.title}
             </Text>

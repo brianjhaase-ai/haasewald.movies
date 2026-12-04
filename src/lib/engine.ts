@@ -19,7 +19,7 @@ import { onChange } from './events';
 import { displayServiceName } from './providers';
 import { familyRating } from './household/model';
 import { isSeen } from './seen';
-import { extractFeatures, type FeatureVec } from './recommend/features';
+import { BLOCKABLE, BLOCK_MIN, extractFeatures, type FeatureVec } from './recommend/features';
 import { buildProfile, combineMany, type Profile } from './recommend/profile';
 import { explain, scoreCandidate, type Candidate, type ScoreBreakdown, type ScoreWeights } from './recommend/score';
 import { monetizationFor, toDiscoverParams, type SearchCriteria } from './search/criteria';
@@ -441,6 +441,19 @@ export interface SearchResult {
  * Run a search. For discover-style searches the streaming filter is pushed to TMDB first
  * (with_watch_providers), then every result is re-verified per title with full provider data.
  */
+/**
+ * The "Never show me" trait a title has (kids, animated, superheroes…), or null. `allowGenres` are
+ * genres you asked for yourself (a search filter or "Ask"): those traits aren't hidden then.
+ */
+export function blockedTrait(t: Pick<ScoredTitle, 'features' | 'detail'>, profile: Profile, allowGenres: number[] = []): string | null {
+  for (const a of profile.avoid) {
+    const genres = BLOCKABLE[a.trait];
+    if (genres && [...genres.movie, ...genres.tv].some((g) => allowGenres.includes(g))) continue;
+    if ((t.features[`aspect:${a.trait}`] ?? 0) >= BLOCK_MIN) return a.trait;
+  }
+  return null;
+}
+
 /** True unless "English only" is on and the title was originally made in another language. */
 export function languageOk(ctx: Pick<Ctx, 'settings'>, d: Pick<TitleDetail, 'originalLanguage'>): boolean {
   return !ctx.settings.englishOnly || !d.originalLanguage || d.originalLanguage === 'en';
@@ -450,8 +463,23 @@ export async function runSearch(c: SearchCriteria, opts: { pages?: number; start
   const ctx = await loadCtx();
   // "English only" applies to suggestions and browsing; a language you pick, a title you type and
   // your own lists are left alone.
-  if (ctx.settings.englishOnly && !c.language && !c.query?.trim() && !c.onlyWatchlist && !c.onlyFavorites && c.watched !== 'watched') {
+  const browsing = !c.query?.trim() && !c.onlyWatchlist && !c.onlyFavorites && c.watched !== 'watched';
+  if (ctx.settings.englishOnly && !c.language && browsing) {
     c = { ...c, language: 'en' };
+  }
+  // "Never show me": leave those genres out of the search itself, and filter the rest below.
+  const avoidProfile = opts.profile ?? ctx.profile;
+  const askedGenres = c.genreIds ?? [];
+  if (browsing && avoidProfile.avoid.length) {
+    const mts: MediaType[] = c.mediaType === 'both' ? ['movie', 'tv'] : [c.mediaType === 'tv' ? 'tv' : 'movie'];
+    const without = new Set(c.excludeGenreIds ?? []);
+    for (const a of avoidProfile.avoid) {
+      const g = BLOCKABLE[a.trait];
+      if (!g || [...g.movie, ...g.tv].some((x) => askedGenres.includes(x))) continue;
+      // A genre id that means something else in the other kind (movie vs TV) is only left out when searching one kind.
+      if (mts.length === 1) for (const x of g[mts[0]]) without.add(x);
+    }
+    if (without.size) c = { ...c, excludeGenreIds: [...without] };
   }
   const allowed = effectiveClasses(c, ctx.settings);
   const notes: string[] = [];
@@ -521,6 +549,7 @@ export async function runSearch(c: SearchCriteria, opts: { pages?: number; start
   const textSearch = !!c.query?.trim() && !c.onlyWatchlist;
   const needImdb = !!c.minImdb || c.sort === 'imdb_rating';
   let enriched = await enrich(summaries, ctx, { needImdb, profile: opts.profile, weights: opts.weights });
+  if (browsing && avoidProfile.avoid.length) enriched = enriched.filter((t) => !blockedTrait(t, avoidProfile, askedGenres));
   if (textSearch) {
     // Title search shows everything that matches the text (with availability badges),
     // filtered only by the seen/not-seen choice.

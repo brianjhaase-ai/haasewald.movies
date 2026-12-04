@@ -57,8 +57,13 @@ export async function getAllTitleFeatures() {
   }
   return m;
 }
-export async function getOverrides(): Promise<FeatureOverride[]> { return []; }
-export async function setOverride() {}
+let overrides: FeatureOverride[] = [];
+export async function getOverrides(): Promise<FeatureOverride[]> { return overrides; }
+export async function setOverride(o: FeatureOverride | { feature: string; remove: true }) {
+  overrides = overrides.filter((x) => x.feature !== o.feature);
+  if (!('remove' in o)) overrides.push(o);
+  emitChange('profile');
+}
 export async function getSavedSearches(): Promise<SavedSearch[]> { return [{ id: 1, name: 'Crime + Thriller · 2010–now · ≤ 120 min', criteria: { mediaType: 'movie' } as SearchCriteria, createdAt: '' }]; }
 export async function saveSearch() {}
 export async function deleteSavedSearch() {}

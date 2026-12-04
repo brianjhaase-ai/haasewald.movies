@@ -13,7 +13,7 @@ import { newOnYourServices } from '@/lib/newOnServices';
 import { daysLeft, leavingLabel, leavingSoon } from '@/lib/leavingSoon';
 import { streamingAvailability } from '@/lib/services';
 import { buildHome, loadCtx, whoLabel, type ForWhom } from '@/lib/engine';
-import { Button, Card, ProviderBadge, Empty, ErrorBox, Loading, Notes, ScoreBadge, SeenSegment, TitleRow, openTitle, titleMenu, type SeenMode } from '@/ui/components';
+import { Button, Card, ProviderBadge, Empty, ErrorBox, Loading, Notes, PublicRatings, ScoreBadge, SeenSegment, TitleRow, openTitle, titleMenu, type SeenMode } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { WhoChips } from '@/ui/WhoChips';
 import { useInHousehold } from '@/ui/pollActions';
@@ -97,6 +97,7 @@ export default function Home() {
             </View>
             <View style={{ position: 'absolute', bottom: 18, left: S.pad, right: S.pad }}>
               <Text style={[T.label, { color: C.accent }]}>{who === 'me' || !ctx ? 'Top pick for you' : `Top pick for ${whoLabel(ctx, who)}`}</Text>
+              <PublicRatings t={hero} style={{ marginTop: 6 }} />
               <Text style={[T.display, { marginTop: 6 }]} numberOfLines={2}>
                 {hero.detail.title}
               </Text>
@@ -105,7 +106,7 @@ export default function Home() {
                   .filter(Boolean)
                   .join('  ·  ')}
               </Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
                 <ProviderBadge t={hero} />
                 <ScoreBadge score={hero.breakdown.score} />
               </View>

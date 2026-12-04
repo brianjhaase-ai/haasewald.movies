@@ -6,7 +6,7 @@
 import { allowedClasses, isWatchable } from './availability';
 import { serviceIdsFor } from './api/streamingAvailability';
 import { sqliteCache } from './db';
-import { enrich, keyOf, languageOk, loadCtx, runSearch, sortResults, type ScoredTitle } from './engine';
+import { blockedTrait, enrich, keyOf, languageOk, loadCtx, runSearch, sortResults, type ScoredTitle } from './engine';
 import { isSeen } from './seen';
 import { streamingAvailability } from './services';
 import type { MediaType } from './types';
@@ -75,7 +75,7 @@ export async function newOnYourServices(): Promise<NewOnServices> {
     ctx,
   );
   const items = sortResults(
-    enriched.filter((t) => !isSeen(t.user) && !t.user?.notInterested && isWatchable(t.availability, allowed) && languageOk(ctx, t.detail)),
+    enriched.filter((t) => !isSeen(t.user) && !t.user?.notInterested && isWatchable(t.availability, allowed) && languageOk(ctx, t.detail) && !blockedTrait(t, ctx.profile)),
   ).filter((t, i, a) => a.findIndex((x) => keyOf(x.detail) === keyOf(t.detail)) === i);
   return { items, source, waiting: waiting && !items.length, services };
 }
