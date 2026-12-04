@@ -290,12 +290,12 @@ describe('key flows', () => {
     expect(u.watched).toBe(true);
   });
 
-  test('Seen it? button on a search result marks it seen', async () => {
+  test('the eye button on a search result marks it seen', async () => {
     const Search = require('@/app/(tabs)/search').default;
     await render(<Search />);
-    await waitFor(() => expect(screen.getAllByText('Seen it?').length).toBeGreaterThan(0));
-    // Wind River is not seen yet in the fake data; mark the first unseen result.
-    await fireEvent.press(screen.getAllByText('Seen it?')[0]);
+    await waitFor(() => expect(screen.getAllByLabelText('Mark as seen').length).toBeGreaterThan(0));
+    // Wind River is not seen yet in the fake data; mark the first unseen result (the eye button).
+    await fireEvent.press(screen.getAllByLabelText('Mark as seen')[0]);
     await waitFor(() => expect((global as any).__repo.users.some((u: any) => u.watched && u.id !== 2)).toBe(true));
   });
 
