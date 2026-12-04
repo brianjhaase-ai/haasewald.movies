@@ -1,3 +1,7 @@
+Version 0.1.30: phone AI fix (part 2)
+
+- Fixed the phone's built-in AI failing with "NoSuchMethodError … cancel$default" once Android had downloaded it: the app now includes the newer helper library Google's AI library was built with.
+
 Version 0.1.29: learns content ratings (G, PG, PG-13, R)
 
 - The app now knows each title's US rating (G, PG, PG-13, R, and the TV ones like TV-G and TV-MA) and learns from it: turn down three G films (and like none) and it stops showing G films. Ratings you like, such as R, count toward what it suggests.
