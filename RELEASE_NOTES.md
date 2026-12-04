@@ -1,4 +1,6 @@
-Version 0.1.30: phone AI fix (part 2)
+Version 2.0: phone AI working, AI help in Quick pick, content ratings
+
+- Includes everything listed under 0.1.29 below (it was never released on its own).
 
 - Fixed the phone's built-in AI failing with "NoSuchMethodError … cancel$default" once Android had downloaded it: the app now includes the newer helper library Google's AI library was built with.
 
