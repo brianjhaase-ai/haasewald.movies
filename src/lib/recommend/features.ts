@@ -126,6 +126,23 @@ export function blockLabel(trait: string): string {
 /** Marks stored feature lists made by this version (weight 0: it never counts for anything). */
 export const FEATURES_MARK = 'meta:v3';
 
+/**
+ * Traits Search can look for or avoid (Filters › Traits). Moved out of "Not for me": they're sometimes
+ * exactly what you want. `genres` helps the search find them (movie / TV genre ids).
+ */
+export const SEARCH_TRAITS: { key: string; label: string; genres?: { movie: number[]; tv: number[] } }[] = [
+  { key: 'violent', label: 'Violence' },
+  { key: 'gross', label: 'Gross / disturbing' },
+  { key: 'scary', label: 'Scary', genres: { movie: [27], tv: [] } },
+  { key: 'sexual', label: 'Sex / nudity' },
+  { key: 'dark-tone', label: 'Dark' },
+  { key: 'sad', label: 'Sad' },
+  { key: 'romantic', label: 'Romance', genres: { movie: [10749], tv: [] } },
+  { key: 'action-heavy', label: 'Action', genres: { movie: [28], tv: [10759] } },
+];
+/** A title counts as having a trait from this strength (a keyword or genre that points to it). */
+export const TRAIT_MIN = 0.3;
+
 /** How strongly a title has to show a trait (0..1) before "Never show me" hides it. */
 export const BLOCK_MIN = 0.5;
 
@@ -135,8 +152,8 @@ export const ASPECT_BY_KEY = Object.fromEntries(ASPECTS.map((a) => [a.key, a]));
 const KEYWORD_ASPECT_HINTS: [RegExp, string][] = [
   [/slow burn|slow-burn|meditative|contemplative/, 'slow-pacing'],
   [/fast-paced|action packed|high octane|chase/, 'fast-paced'],
-  [/neo-noir|gritty|bleak|nihilism|dark/, 'dark-tone'],
-  [/violence|gore|brutal|massacre|shootout/, 'violent'],
+  [/neo-noir|gritty|bleak|nihilism|dark|kidnapping|serial killer|abuse|addiction|corruption/, 'dark-tone'],
+  [/violence|gore|brutal|massacre|shootout|serial killer|murder|revenge|torture|hitman|gang war/, 'violent'],
   [/romance|love affair|romantic|falling in love/, 'romantic'],
   [/based on true story|based on a true story|true crime|historical|biography|docudrama/, 'realistic'],
   [/suspense|tension|thriller|cat and mouse|manhunt/, 'tense'],
@@ -159,14 +176,15 @@ const GENRE_ASPECT_HINTS: Record<string, [string, number][]> = {
   Comedy: [['funny', 0.5]],
   Romance: [['romantic', 0.5]],
   Thriller: [['tense', 0.5]],
-  Horror: [['scary', 0.8]],
+  Horror: [['scary', 0.8], ['dark-tone', 0.4]],
+  Crime: [['violent', 0.3], ['dark-tone', 0.3]],
   Action: [['action-heavy', 0.6]],
   'Action & Adventure': [['action-heavy', 0.5]],
   'Science Fiction': [['scifi', 0.8]],
   Fantasy: [['fantasy', 0.8]],
   'Sci-Fi & Fantasy': [['scifi', 0.4], ['fantasy', 0.4]],
   History: [['historical', 0.7]],
-  War: [['historical', 0.5]],
+  War: [['historical', 0.5], ['violent', 0.5]],
   'War & Politics': [['historical', 0.4]],
   Music: [['musical', 0.5]],
   Animation: [['animated', 1]],

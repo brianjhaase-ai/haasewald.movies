@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CLASS_SHORT } from '@/lib/availability';
 import { getSubscriptions } from '@/lib/db/repo';
 import { displayServiceName } from '@/lib/providers';
+import { SEARCH_TRAITS } from '@/lib/recommend/features';
 import type { SearchCriteria, SortKey } from '@/lib/search/criteria';
 import { omdb, tmdb } from '@/lib/services';
 import type { AvailabilityClass, MediaType, Subscription } from '@/lib/types';
@@ -132,6 +133,29 @@ export function FilterSheet({
             {genres.map((g) => (
               <Chip key={g.id} label={g.name} color={C.danger} selected={c.excludeGenreIds?.includes(g.id)} onPress={() => set({ excludeGenreIds: toggleIn(c.excludeGenreIds, g.id), genreIds: c.genreIds?.filter((x) => x !== g.id) })} />
             ))}
+          </View>
+
+          <SectionTitle>Traits</SectionTitle>
+          <Text style={[T.small, { marginBottom: 8 }]}>Tap to switch: open to it → ✓ looking for it → ✕ avoid it.</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {SEARCH_TRAITS.map((tr) => {
+              const st = c.wantTraits?.includes(tr.key) ? 'want' : c.avoidTraits?.includes(tr.key) ? 'avoid' : 'open';
+              const nextState = st === 'open' ? 'want' : st === 'want' ? 'avoid' : 'open';
+              return (
+                <Chip
+                  key={tr.key}
+                  label={st === 'want' ? `✓ ${tr.label}` : st === 'avoid' ? `✕ ${tr.label}` : tr.label}
+                  selected={st !== 'open'}
+                  color={st === 'avoid' ? C.danger : C.ok}
+                  onPress={() =>
+                    set({
+                      wantTraits: nextState === 'want' ? [...(c.wantTraits ?? []), tr.key] : c.wantTraits?.filter((x) => x !== tr.key),
+                      avoidTraits: nextState === 'avoid' ? [...(c.avoidTraits ?? []), tr.key] : c.avoidTraits?.filter((x) => x !== tr.key),
+                    })
+                  }
+                />
+              );
+            })}
           </View>
 
           <SectionTitle>Release years</SectionTitle>

@@ -19,7 +19,7 @@ import { onChange } from './events';
 import { displayServiceName } from './providers';
 import { familyRating } from './household/model';
 import { isSeen } from './seen';
-import { BLOCKABLE, BLOCK_MIN, FEATURES_MARK, blockFeature, extractFeatures, type FeatureVec } from './recommend/features';
+import { BLOCKABLE, BLOCK_MIN, FEATURES_MARK, SEARCH_TRAITS, TRAIT_MIN, blockFeature, extractFeatures, type FeatureVec } from './recommend/features';
 import { buildProfile, combineMany, type Profile } from './recommend/profile';
 import { explain, scoreCandidate, type Candidate, type ScoreBreakdown, type ScoreWeights } from './recommend/score';
 import { monetizationFor, toDiscoverParams, type SearchCriteria } from './search/criteria';
@@ -456,6 +456,11 @@ export function blockedTrait(t: Pick<ScoredTitle, 'features' | 'detail'>, profil
   return null;
 }
 
+/** Filters › Traits: has every trait looked for, and none of those avoided. */
+export function traitsOk(f: FeatureVec, want: string[], avoid: string[]): boolean {
+  return want.every((k) => (f[`aspect:${k}`] ?? 0) >= TRAIT_MIN) && !avoid.some((k) => (f[`aspect:${k}`] ?? 0) >= TRAIT_MIN);
+}
+
 /** True unless "English only" is on and the title was originally made in another language. */
 export function languageOk(ctx: Pick<Ctx, 'settings'>, d: Pick<TitleDetail, 'originalLanguage'>): boolean {
   return !ctx.settings.englishOnly || !d.originalLanguage || d.originalLanguage === 'en';
@@ -469,8 +474,22 @@ export async function runSearch(c: SearchCriteria, opts: { pages?: number; start
   if (ctx.settings.englishOnly && !c.language && browsing) {
     c = { ...c, language: 'en' };
   }
+  // Filters › Traits: looking for one overrides "Never show me" for it; the genres that carry a trait
+  // help the search (looked for: required when no genre is picked; avoided: left out).
+  const want = c.wantTraits ?? [];
+  const avoidT = c.avoidTraits ?? [];
+  const oneKind: MediaType | null = c.mediaType === 'both' ? null : c.mediaType === 'tv' ? 'tv' : 'movie';
+  if ((want.length || avoidT.length) && oneKind && !c.query?.trim()) {
+    const g = (k: string) => SEARCH_TRAITS.find((t) => t.key === k)?.genres?.[oneKind] ?? [];
+    const wantG = want.flatMap(g);
+    const avoidG = avoidT.flatMap(g);
+    if (wantG.length && !c.genreIds?.length) c = { ...c, genreIds: wantG, genreMode: wantG.length > 1 ? 'any' : c.genreMode };
+    if (avoidG.length) c = { ...c, excludeGenreIds: [...new Set([...(c.excludeGenreIds ?? []), ...avoidG])] };
+  }
+  if (want.length || avoidT.length) opts = { ...opts, profile: profileWithIntent(opts.profile ?? ctx.profile, { traits: want, avoidTraits: avoidT }) };
   // "Never show me": leave those genres out of the search itself, and filter the rest below.
-  const avoidProfile = opts.profile ?? ctx.profile;
+  const baseAvoid = opts.profile ?? ctx.profile;
+  const avoidProfile = want.length ? { ...baseAvoid, avoid: baseAvoid.avoid.filter((a) => !want.includes(a.trait)) } : baseAvoid;
   const askedGenres = c.genreIds ?? [];
   if (browsing && avoidProfile.avoid.length) {
     const mts: MediaType[] = c.mediaType === 'both' ? ['movie', 'tv'] : [c.mediaType === 'tv' ? 'tv' : 'movie'];
@@ -552,6 +571,14 @@ export async function runSearch(c: SearchCriteria, opts: { pages?: number; start
   const needImdb = !!c.minImdb || c.sort === 'imdb_rating';
   let enriched = await enrich(summaries, ctx, { needImdb, profile: opts.profile, weights: opts.weights });
   if (browsing && avoidProfile.avoid.length) enriched = enriched.filter((t) => !blockedTrait(t, avoidProfile, askedGenres));
+  if (avoidT.length) enriched = enriched.filter((t) => traitsOk(t.features, [], avoidT));
+  if (want.length) {
+    // Few titles are tagged with some traits; when only a handful clearly have them, show those
+    // first (they score higher) and the closest of the rest after, instead of an empty list.
+    const sure = enriched.filter((t) => traitsOk(t.features, want, []));
+    if (sure.length >= 5 || textSearch) enriched = sure;
+    else if (enriched.length) notes.push(`Only ${sure.length || 'no'} title${sure.length === 1 ? ' is' : 's are'} clearly marked “${want.map((k) => SEARCH_TRAITS.find((x) => x.key === k)?.label ?? k).join(', ').toLowerCase()}” here, so the closest matches follow.`);
+  }
   if (textSearch) {
     // Title search shows everything that matches the text (with availability badges),
     // filtered only by the seen/not-seen choice.

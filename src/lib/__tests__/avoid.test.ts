@@ -75,3 +75,29 @@ describe('Never show me', () => {
     expect(withGenreHints({ 'genre:Fantasy': 1 })['aspect:fantasy']).toBeGreaterThan(0);
   });
 });
+
+describe('Search › Filters › Traits', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { traitsOk } = require('../engine') as typeof import('../engine');
+  const { describeCriteria } = require('../search/criteria') as typeof import('../search/criteria');
+  const { NOT_FOR_ME_LABEL } = require('../notForMe') as typeof import('../notForMe');
+
+  it('keeps titles with what you look for and drops what you avoid', () => {
+    const war = { 'aspect:violent': 0.6, 'aspect:dark-tone': 0.6 };
+    const romcom = { 'aspect:romantic': 0.5, 'aspect:funny': 0.6 };
+    expect(traitsOk(war, ['violent'], [])).toBe(true);
+    expect(traitsOk(romcom, ['violent'], [])).toBe(false);
+    expect(traitsOk(war, [], ['romantic'])).toBe(true);
+    expect(traitsOk(romcom, [], ['romantic'])).toBe(false);
+    expect(traitsOk(romcom, [], [])).toBe(true);
+  });
+
+  it('says what the traits filter does in the search summary', () => {
+    expect(describeCriteria({ mediaType: 'movie', wantTraits: ['violent'], avoidTraits: ['romantic', 'sad'] }, String)).toBe('Movies · with violence · no romance/sad');
+  });
+
+  it('no longer lists those traits as reasons for "Not for me"', () => {
+    for (const k of ['violent', 'gross', 'scary', 'sexual', 'dark-tone', 'sad', 'romantic', 'action-heavy']) expect(NOT_FOR_ME_LABEL[k]).toBeUndefined();
+    expect(NOT_FOR_ME_LABEL.kids).toBe('Made for kids');
+  });
+});

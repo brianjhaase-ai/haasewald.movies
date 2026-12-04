@@ -1,22 +1,10 @@
 /**
  * Reasons for "Not for me", before you've watched it. Each maps to a taste tag (the same ones as the
  * rating screen), so they teach the app what to show less of. Several can be picked.
+ * Traits like violence or romance aren't here: sometimes they're what you want, so Search › Filters ›
+ * Traits lets you look for them, be open to them, or avoid them.
  */
 export const NOT_FOR_ME_GROUPS: { title: string; items: { key: string; label: string }[] }[] = [
-  {
-    title: 'Too much of…',
-    items: [
-      { key: 'violent', label: 'Violence' },
-      { key: 'gross', label: 'Gross / disturbing' },
-      { key: 'scary', label: 'Too scary' },
-      { key: 'sexual', label: 'Sex / nudity' },
-      { key: 'swearing', label: 'Swearing' },
-      { key: 'dark-tone', label: 'Too dark' },
-      { key: 'sad', label: 'Too sad' },
-      { key: 'romantic', label: 'Romance' },
-      { key: 'action-heavy', label: 'Action' },
-    ],
-  },
   {
     title: 'Not my kind of thing',
     items: [

@@ -3,6 +3,9 @@ import type { AvailabilityClass, MediaType } from '../types';
 export type SortKey = 'personal' | 'popularity' | 'tmdb_rating' | 'release_date' | 'imdb_rating';
 
 /** Every search, saved search, home row and AI request is expressed as SearchCriteria. */
+import { SEARCH_TRAITS } from '../recommend/features';
+const traitLabel = (k: string) => SEARCH_TRAITS.find((t) => t.key === k)?.label ?? k;
+
 export interface SearchCriteria {
   query?: string; // free-text title search (TMDB /search) – ignores most discover filters
   mediaType: MediaType | 'both';
@@ -33,6 +36,8 @@ export interface SearchCriteria {
   recentDays?: number; // released within N days
   sort?: SortKey;
   minScore?: number; // personalized score threshold (0-100)
+  wantTraits?: string[]; // Filters › Traits: looking for these (aspect keys)
+  avoidTraits?: string[]; // Filters › Traits: leave these out
   similarTo?: { mediaType: MediaType; id: number; title?: string }[];
   limit?: number;
 }
@@ -144,6 +149,8 @@ export function describeCriteria(c: SearchCriteria, genreName: (id: number) => s
   if (c.certification) parts.push(c.certification);
   if (c.similarTo?.length) parts.push(`like ${c.similarTo.map((s) => s.title ?? s.id).join(', ')}`);
   if (c.minScore) parts.push(`match ${c.minScore}+`);
+  if (c.wantTraits?.length) parts.push(`with ${c.wantTraits.map(traitLabel).join(', ').toLowerCase()}`);
+  if (c.avoidTraits?.length) parts.push(`no ${c.avoidTraits.map(traitLabel).join('/').toLowerCase()}`);
   if (c.onlyWatchlist) parts.push('watchlist');
   if (c.onlyFavorites) parts.push('favorites');
   if (c.recentDays) parts.push(`last ${c.recentDays} days`);
