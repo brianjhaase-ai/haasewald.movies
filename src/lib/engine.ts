@@ -96,6 +96,23 @@ export function othersSaw(ctx: Ctx, who: ForWhom, key: string): boolean {
  * Keep a list from being all one genre: no more than `cap` titles in a row of picks share a
  * main genre; the rest move further down (nothing is dropped).
  */
+/** Below this match, a title is left off Home rows (unless a row would be nearly empty). */
+export const HOME_MIN_SCORE = 45;
+
+/**
+ * Order for a Home row: best match first, weak matches left out (kept only to fill a row up to 6).
+ * With `variety`, no more than a few of one genre lead, but only among strong matches (60+), so a
+ * weak match never jumps ahead.
+ */
+export function homeOrder(items: ScoredTitle[], opts: { variety?: boolean } = {}): ScoredTitle[] {
+  const sorted = sortResults(items);
+  const good = sorted.filter((t) => t.breakdown.score >= HOME_MIN_SCORE);
+  const kept = good.length >= 6 ? good : sorted.slice(0, Math.max(good.length, 6));
+  if (!opts.variety) return kept;
+  const strong = kept.filter((t) => t.breakdown.score >= 60);
+  return [...diversify(strong), ...kept.filter((t) => t.breakdown.score < 60)];
+}
+
 export function diversify(items: ScoredTitle[], cap = 4): ScoredTitle[] {
   const counts = new Map<number, number>();
   const first: ScoredTitle[] = [];
@@ -790,7 +807,7 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
       pool = pool.concat(recs.results);
     }
     const unique = [...new Map(pool.map((t) => [t.key, t])).values()];
-    return { id: 'recommended', title: who === 'me' ? 'Recommended for You' : `Recommended for ${whoLabel(ctx, who)}`, subtitle: profile.feedbackCount ? undefined : 'Rate titles to personalize', items: diversify(sortResults(unique)).slice(0, 20) };
+    return { id: 'recommended', title: who === 'me' ? 'Recommended for You' : `Recommended for ${whoLabel(ctx, who)}`, subtitle: profile.feedbackCount ? undefined : 'Rate titles to personalize', items: homeOrder(unique, { variety: true }).slice(0, 20) };
   }));
 
   const seed = profile.liked[0];
@@ -798,13 +815,13 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
     tasks.push(safe(async () => {
       const [smt, sid] = seed.key.split(':');
       const r = await runSearch({ ...base, mediaType: smt as MediaType, similarTo: [{ mediaType: smt as MediaType, id: +sid, title: seed.title }] }, { pages: 1, profile });
-      return { id: 'because', title: `Because You Liked ${seed.title}`, items: r.results.slice(0, 20) };
+      return { id: 'because', title: `Because You Liked ${seed.title}`, items: homeOrder(r.results).slice(0, 20) };
     }));
   }
 
   tasks.push(safe(async () => {
     const r = await runSearch({ ...base, sort: 'tmdb_rating', minVotes: 1500 }, { pages: 1, profile });
-    return { id: 'toprated', title: 'Top Rated on Your Services', subtitle: 'TMDB rating, 1,500+ votes', items: sortResults(r.results, 'tmdb_rating').slice(0, 20) };
+    return { id: 'toprated', title: 'Top Rated on Your Services', subtitle: 'TMDB 1,500+ votes · best match first', items: homeOrder(r.results).slice(0, 20) };
   }));
 
   tasks.push(safe(async () => {
@@ -813,13 +830,13 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
       id: 'new',
       title: 'New Releases on Your Services',
       subtitle: 'Released in the last year (no source reports "date added")',
-      items: r.results.slice(0, 20),
+      items: homeOrder(r.results).slice(0, 20),
     };
   }));
 
   tasks.push(safe(async () => {
     const r = await runSearch({ ...base, minTmdb: 7.2, minVotes: 80, maxVotes: 1200, sort: 'tmdb_rating' }, { pages: 1, profile });
-    return { id: 'gems', title: 'Hidden Gems', subtitle: 'Highly rated, fewer votes', items: r.results.slice(0, 20) };
+    return { id: 'gems', title: 'Hidden Gems', subtitle: 'Highly rated, fewer votes', items: homeOrder(r.results).slice(0, 20) };
   }));
 
   const topGenre = Object.values(profile.features)
@@ -839,7 +856,7 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
         criteria = { ...criteria, keywordIds: [kw.id] };
       }
       const r = await runSearch(criteria, { pages: 1, profile });
-      return { id: 'explore', title: `Continue Exploring: ${name}`, subtitle: 'Your strongest taste signal', items: r.results.slice(0, 20) };
+      return { id: 'explore', title: `Continue Exploring: ${name}`, subtitle: 'Your strongest taste signal', items: homeOrder(r.results).slice(0, 20) };
     }));
   }
 
@@ -847,11 +864,11 @@ export async function buildHome(seen: 'unwatched' | 'watched' | 'any' = 'unwatch
   const otherLabel = other === 'tv' ? 'Shows' : 'Movies';
   tasks.push(safe(async () => {
     const r = await runSearch({ ...base, mediaType: other, minTmdb: 6.5, minVotes: 200 }, { pages: 1, profile });
-    return { id: 'other-recs', title: `${otherLabel} for You`, subtitle: other === 'tv' ? 'TV series on your services' : 'Movies on your services', items: sortResults(r.results).slice(0, 20) };
+    return { id: 'other-recs', title: `${otherLabel} for You`, subtitle: other === 'tv' ? 'TV series on your services' : 'Movies on your services', items: homeOrder(r.results).slice(0, 20) };
   }));
   tasks.push(safe(async () => {
     const r = await runSearch({ ...base, mediaType: other, sort: 'tmdb_rating', minVotes: 800 }, { pages: 1, profile });
-    return { id: 'other-top', title: `Top Rated ${otherLabel} on Your Services`, subtitle: 'TMDB rating, 800+ votes', items: sortResults(r.results, 'tmdb_rating').slice(0, 20) };
+    return { id: 'other-top', title: `Top Rated ${otherLabel} on Your Services`, subtitle: 'TMDB 800+ votes · best match first', items: homeOrder(r.results).slice(0, 20) };
   }));
 
   tasks.push(safe(async () => {

@@ -101,3 +101,25 @@ describe('Search › Filters › Traits', () => {
     expect(NOT_FOR_ME_LABEL.kids).toBe('Made for kids');
   });
 });
+
+describe('Home rows', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { homeOrder } = require('../engine') as typeof import('../engine');
+  const t = (id: number, score: number, genre = 18) =>
+    ({ key: `movie:${id}`, breakdown: { score }, detail: { genreIds: [genre] } }) as unknown as Parameters<typeof homeOrder>[0][number];
+
+  it('puts the best match first and leaves out weak ones', () => {
+    const items = [t(1, 33), t(2, 90), t(3, 70), t(4, 50), t(5, 80), t(6, 60), t(7, 65), t(8, 40)];
+    expect(homeOrder(items).map((x) => x.breakdown.score)).toEqual([90, 80, 70, 65, 60, 50]);
+  });
+
+  it('keeps a short row filled to 6, best first', () => {
+    expect(homeOrder([t(1, 33), t(2, 90), t(3, 20), t(4, 40)]).map((x) => x.breakdown.score)).toEqual([90, 40, 33, 20]);
+  });
+
+  it('mixes genres only among strong matches', () => {
+    const items = [t(1, 95), t(2, 94), t(3, 93), t(4, 92), t(5, 91), t(6, 70, 35), t(7, 50, 99)];
+    const out = homeOrder(items, { variety: true }).map((x) => x.breakdown.score);
+    expect(out).toEqual([95, 94, 93, 92, 70, 91, 50]);
+  });
+});

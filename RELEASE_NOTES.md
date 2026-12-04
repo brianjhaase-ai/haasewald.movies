@@ -1,8 +1,9 @@
-Version 2.0.1: Ask opens again, traits in Search filters
+Version 2.0.1: Ask opens again, traits in Search filters, best matches first on Home
 
 - Fixed "Ask for something specific" on Home jumping straight back to Home instead of opening Ask.
 - Search › Filters has a new Traits section: Violence, Gross / disturbing, Scary, Sex / nudity, Dark, Sad, Romance and Action. Tap one to switch between open to it, ✓ looking for it, and ✕ avoid it. Looking for a trait also shows it when it's in "Never show me".
 - "Not for me" no longer lists those traits as reasons ("Too much of…" is gone), since sometimes they're exactly what you want.
+- Every row on Home now shows your best matches first (Top Rated, New Releases, Hidden Gems and the rest used to be sorted by public rating or popularity). Matches under 45% are left off Home unless a row would be nearly empty; Search still finds them. Mixing up genres in "Recommended for You" only reorders strong matches, so a weak one never jumps ahead.
 - The app recognises violence and a dark tone from more clues (war and crime films, killers, revenge, kidnapping…).
 
 Version 2.0: phone AI working, AI help in Quick pick, content ratings
