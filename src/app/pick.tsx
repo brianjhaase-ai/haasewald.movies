@@ -14,6 +14,7 @@ import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
 import { WhoChips } from '@/ui/WhoChips';
 import { NOT_FOR_ME_LABEL, NotForMeReasons } from '@/ui/NotForMeReasons';
+import { narrowDown, pickAssistMessage, type PickNote } from '@/lib/ai/pickAssist';
 
 /**
  * Quick pick: one title at a time from your best unseen matches on your services.
@@ -29,6 +30,10 @@ export default function Pick() {
   const [index, setIndex] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
   const [askWhy, setAskWhy] = useState(false);
+  // "Help me choose": the AI looks at tonight's skips and moves its picks to the front, with its reasons.
+  const [aiBusy, setAiBusy] = useState<string | null>(null);
+  const [aiReasons, setAiReasons] = useState<Record<string, string>>({});
+  const notes = useRef<PickNote[]>([]);
 
   const [list, setList] = useState<ScoredTitle[]>([]);
   const [loading, setLoading] = useState(false);
@@ -116,6 +121,39 @@ export default function Pick() {
 
   const t: ScoredTitle | undefined = list[index];
 
+  const note = (action: PickNote['action'], reasons?: string[]) => {
+    if (t) notes.current.push({ title: t.detail.title, genres: t.detail.genres.map((g) => g.name), action, reasons });
+  };
+
+  async function helpMeChoose() {
+    if (aiBusy || !t) return;
+    setAiBusy('Asking the AI…');
+    setFlash(null);
+    try {
+      const ctx = await loadCtx();
+      const pool = list.slice(index, index + 25);
+      const msg = pickAssistMessage(notes.current, { short, tv: mt === 'tv', together: who !== 'me' });
+      const r = await narrowDown(pool, profileFor(ctx, who), ctx.settings, msg, setAiBusy);
+      if ('unavailable' in r) {
+        setFlash(r.unavailable);
+        return;
+      }
+      if (!r.picks.length) {
+        setFlash('The AI couldn’t choose this time. Keep going and try again.');
+        return;
+      }
+      const chosen = new Set(r.picks.map((p) => p.title.key));
+      setAiReasons((m) => ({ ...m, ...Object.fromEntries(r.picks.map((p) => [p.title.key, p.reason])) }));
+      setList((l) => [...l.slice(0, index), ...r.picks.map((p) => p.title), ...l.slice(index).filter((x) => !chosen.has(x.key))]);
+      setAskWhy(false);
+      setFlash(r.intro || `The AI’s top ${r.picks.length} for tonight are next.`);
+    } catch (e) {
+      setFlash(`The AI couldn’t help this time (${(e as Error).message}).`);
+    } finally {
+      setAiBusy(null);
+    }
+  }
+
   const next = (msg?: string) => {
     setFlash(msg ?? null);
     setAskWhy(false);
@@ -135,12 +173,14 @@ export default function Pick() {
   };
 
   const notTonight = () =>
-    remember(() => upsertUserTitle(t!.detail.mediaType, t!.detail.id, { title: t!.detail.title, posterPath: t!.detail.posterPath, year: t!.detail.year, skipped: true })).then(() =>
-      next(),
-    );
+    remember(async () => {
+      note('passed');
+      await upsertUserTitle(t!.detail.mediaType, t!.detail.id, { title: t!.detail.title, posterPath: t!.detail.posterPath, year: t!.detail.year, skipped: true });
+    }).then(() => next());
   // "Not for me": a real dislike (unlike "Not tonight"). Optional reasons teach it what to avoid.
   const notForMe = (reasons: string[] = []) =>
     remember(async () => {
+      note('not-for-me', reasons);
       const prev = (await getUserTitle(t!.detail.mediaType, t!.detail.id))?.tags ?? [];
       await upsertUserTitle(t!.detail.mediaType, t!.detail.id, {
         title: t!.detail.title,
@@ -156,7 +196,7 @@ export default function Pick() {
     });
   const seenIt = () => remember(() => setSeen(t!.detail, true)).then(() => next(`Marked “${t!.detail.title}” as seen`));
   const save = () =>
-    remember(() => upsertUserTitle(t!.detail.mediaType, t!.detail.id, { title: t!.detail.title, posterPath: t!.detail.posterPath, year: t!.detail.year, watchlist: true })).then(() =>
+    remember(() => (note('saved'), upsertUserTitle(t!.detail.mediaType, t!.detail.id, { title: t!.detail.title, posterPath: t!.detail.posterPath, year: t!.detail.year, watchlist: true }))).then(() =>
       next(`Saved “${t!.detail.title}” to your Watchlist`),
     );
 
@@ -171,6 +211,14 @@ export default function Pick() {
 
       {loading && !t && <Loading label="Finding your best matches…" />}
       {error && !t && <ErrorBox error={error} onRetry={() => void loadMore(true)} />}
+      {t ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 }}>
+          <Chip label={aiBusy ? 'Thinking…' : 'Help me choose'} icon="sparkles-outline" selected={!!aiBusy} onPress={() => void helpMeChoose()} />
+          <Text style={[T.small, { flex: 1 }]} numberOfLines={2}>
+            {aiBusy ?? 'AI picks 3 for tonight, away from what you skipped.'}
+          </Text>
+        </View>
+      ) : null}
       {flash ? <Text style={[T.small, { color: C.ok, marginTop: 12 }]}>{flash}</Text> : null}
 
       {!loading && !error && done && !t && (
@@ -211,11 +259,11 @@ export default function Pick() {
           </Pressable>
           <View style={{ padding: 14 }}>
             <Text style={T.body} numberOfLines={4}>{t.detail.overview}</Text>
-            {t.explanation[0] ? (
+            {aiReasons[t.key] || t.explanation[0] ? (
               <View style={{ marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: `${C.accent}12` }}>
-                <Text style={[T.label, { color: C.accent, marginBottom: 4 }]}>Why this pick</Text>
-                <Text style={[T.small, { color: C.textDim }]} numberOfLines={3}>
-                  {t.explanation[0]}
+                <Text style={[T.label, { color: C.accent, marginBottom: 4 }]}>{aiReasons[t.key] ? '✨ Why the AI picked this' : 'Why this pick'}</Text>
+                <Text style={[T.small, { color: C.textDim }]} numberOfLines={4}>
+                  {aiReasons[t.key] ?? t.explanation[0]}
                 </Text>
               </View>
             ) : null}

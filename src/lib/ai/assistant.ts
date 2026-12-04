@@ -3,7 +3,7 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
 import { CLASS_SHORT } from '../availability';
 import type { ScoredTitle } from '../engine';
-import { ASPECTS, featureLabel } from '../recommend/features';
+import { ASPECTS, blockLabel, featureLabel } from '../recommend/features';
 import { topFeatures, type Profile } from '../recommend/profile';
 import { GENRE_NAMES, type Intent } from '../search/intent';
 
@@ -86,6 +86,23 @@ function mapError(e: unknown): AiError {
   return new AiError((e as Error)?.message ?? 'Unknown AI error', 'other');
 }
 
+/** What the user never wants and which content ratings they lean to, in one line for the AI. */
+export function limitsSummary(p: Profile): string {
+  const never = p.avoid.map((a) => blockLabel(a.trait));
+  const rated = Object.values(p.features)
+    .filter((f) => f.feature.startsWith('rated:') && Math.abs(f.effective) > 0.05)
+    .sort((a, b) => b.effective - a.effective);
+  const likes = rated.filter((f) => f.effective > 0).map((f) => featureLabel(f.feature));
+  const dislikes = rated.filter((f) => f.effective < 0).map((f) => featureLabel(f.feature));
+  return [
+    never.length ? `Never show them: ${never.join(', ')}.` : '',
+    likes.length ? `Content ratings they lean to: ${likes.join(', ')}.` : '',
+    dislikes.length ? `Content ratings they avoid: ${dislikes.join(', ')}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 export function profileSummary(p: Profile): string {
   const likes = topFeatures(p, 12, 1).map((f) => featureLabel(f.feature));
   const dislikes = topFeatures(p, 8, -1).map((f) => featureLabel(f.feature));
@@ -96,7 +113,10 @@ export function profileSummary(p: Profile): string {
     `Titles the user disliked: ${disliked.join('; ') || 'none yet'}`,
     `Learned likes: ${likes.join(', ') || 'none yet'}`,
     `Learned dislikes: ${dislikes.join(', ') || 'none yet'}`,
-  ].join('\n');
+    limitsSummary(p),
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 const INTERPRET_SYSTEM = `You convert a movie/TV request into search criteria for a personal recommendation app.
@@ -174,6 +194,7 @@ function candidateLine(t: ScoredTitle, id: string): string {
     `${id}: ${d.title} (${d.year ?? '?'}, ${d.mediaType === 'tv' ? 'TV' : 'movie'})`,
     `genres: ${d.genres.map((g) => g.name).join('/')}`,
     d.runtime ? `runtime: ${d.runtime}m` : '',
+    d.certification ? `rated ${d.certification}` : '',
     t.ratings?.imdbRating ? `IMDb ${t.ratings.imdbRating}` : '',
     d.tmdbRating ? `TMDB ${d.tmdbRating.toFixed(1)} (${d.tmdbVotes} votes)` : '',
     d.directors.length ? `director: ${d.directors.map((p) => p.name).join(', ')}` : '',

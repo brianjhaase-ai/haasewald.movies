@@ -1,0 +1,65 @@
+import { NOT_FOR_ME_LABEL } from '../notForMe';
+import type { ScoredTitle } from '../engine';
+import type { Profile } from '../recommend/profile';
+import { getSecret } from '../secrets';
+import { EMPTY_INTENT } from '../search/intent';
+import type { AppSettings } from '../db/repo';
+import { selectAndExplain, type AiPick } from './assistant';
+import { phoneAiReady, phoneAiStatus, phoneSelect } from './phone';
+
+/** What you did with a title during this Quick pick session (the AI uses it to narrow down). */
+export interface PickNote {
+  title: string;
+  genres: string[];
+  action: 'passed' | 'not-for-me' | 'saved';
+  reasons?: string[];
+}
+
+export const ASSIST_PICKS = 3;
+
+/** The request sent to the AI: what tonight's choices so far say, in plain words. */
+export function pickAssistMessage(notes: PickNote[], opts: { short: boolean; tv: boolean; together: boolean }): string {
+  const line = (n: PickNote) =>
+    `${n.title}${n.genres.length ? ` (${n.genres.slice(0, 3).join('/')})` : ''}${n.reasons?.length ? `: ${n.reasons.map((r) => NOT_FOR_ME_LABEL[r] ?? r).join(', ')}` : ''}`;
+  const passed = notes.filter((n) => n.action === 'passed').slice(-8).map(line);
+  const no = notes.filter((n) => n.action === 'not-for-me').slice(-6).map(line);
+  const saved = notes.filter((n) => n.action === 'saved').slice(-4).map(line);
+  return [
+    `Choose the ${ASSIST_PICKS} ${opts.tv ? 'TV shows' : 'movies'} they are most likely to start watching tonight${opts.together ? ', watching together with others' : ''}${opts.short && !opts.tv ? ', under 2 hours' : ''}.`,
+    passed.length ? `Tonight they skipped: ${passed.join('; ')}.` : '',
+    no.length ? `They said "not for me" to: ${no.join('; ')}.` : '',
+    saved.length ? `They saved for later (liked the look of): ${saved.join('; ')}.` : '',
+    passed.length || no.length ? 'Steer away from what they skipped; pick something clearly different where the skips share a pattern.' : '',
+    'Each reason: why this one fits them tonight.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+export type AssistResult = { intro: string; picks: AiPick[] } | { unavailable: string };
+
+/** Ask the phone's AI (or, without one, Claude with the saved key) to choose from the next titles in the queue. */
+export async function narrowDown(
+  candidates: ScoredTitle[],
+  profile: Profile,
+  settings: AppSettings,
+  message: string,
+  onStatus: (s: string) => void,
+): Promise<AssistResult> {
+  if (!settings.aiEnabled) return { unavailable: 'The AI assistant is off. Turn it on in Profile › AI Assistant.' };
+  const intent = { ...EMPTY_INTENT, count: ASSIST_PICKS };
+  const st = await phoneAiStatus();
+  if (st !== 'unavailable') {
+    if (st !== 'available') onStatus('Getting your phone’s AI ready (one time)…');
+    if (await phoneAiReady()) {
+      onStatus('Your phone’s AI is choosing…');
+      const r = await phoneSelect(message, intent, candidates, profile);
+      return { intro: r.intro, picks: r.picks };
+    }
+  }
+  const key = await getSecret('anthropic');
+  if (!key) return { unavailable: 'No AI is ready: this phone’s built-in AI isn’t available and no Anthropic key is saved (Profile › AI Assistant).' };
+  onStatus('Asking the AI…');
+  const r = await selectAndExplain(key, settings.aiModel, message, intent, candidates, profile);
+  return { intro: r.intro, picks: r.picks };
+}

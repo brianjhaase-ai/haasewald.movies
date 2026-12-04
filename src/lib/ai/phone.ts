@@ -9,7 +9,7 @@ import type { ScoredTitle } from '../engine';
 import { ASPECTS } from '../recommend/features';
 import type { Profile } from '../recommend/profile';
 import { GENRE_NAMES, type Intent } from '../search/intent';
-import { profileSummary, validatePicks, type AiPick, type ProfileAnalysis } from './assistant';
+import { limitsSummary, profileSummary, validatePicks, type AiPick, type ProfileAnalysis } from './assistant';
 
 export type { PhoneAiDetails, PhoneAiStatus };
 
@@ -172,6 +172,7 @@ function shortLine(t: ScoredTitle, id: string): string {
     `${id}: ${d.title} (${d.year ?? '?'}${d.mediaType === 'tv' ? ', TV' : ''})`,
     d.genres.map((g) => g.name).slice(0, 3).join('/'),
     d.runtime ? `${d.runtime} min` : '',
+    d.certification ? `rated ${d.certification}` : '',
     t.ratings?.imdbRating ? `IMDb ${t.ratings.imdbRating}` : d.tmdbRating ? `rated ${d.tmdbRating.toFixed(1)}` : '',
     `match ${Math.round(t.breakdown.score)}`,
     d.overview ? d.overview.slice(0, 140) : '',
@@ -186,6 +187,7 @@ export function selectPrompt(message: string, pool: ScoredTitle[], ids: string[]
     '{"intro": "one short sentence", "picks": [{"id": "c1", "reason": "one short sentence, max 20 words"}]}',
     'Use only facts in the list. Prefer a higher match unless the request points elsewhere.',
     `What they like: ${profileSummary(profile).split('\n').slice(0, 3).join(' ').slice(0, 500)}`,
+    limitsSummary(profile),
     `Request: ${message}`,
     'List:',
     ...pool.map((t, i) => shortLine(t, ids[i])),
