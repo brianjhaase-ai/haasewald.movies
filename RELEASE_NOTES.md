@@ -1,5 +1,6 @@
-Version 2.0.3: director search, Ask understands "or" and "sexy"
+Version 2.0.3: Pick for tonight follows your taste, director search, Ask understands "or" and "sexy"
 
+- Pick for tonight now starts from your favourite genres (for example Horror, if that's what you rate highest) and from films like the ones you rated highest, instead of the most popular films on your services. Family/animated films and superhero films are left out unless you've liked some. Weak matches (under 45%) only show up after the strong ones run out.
 - Search: typing a person's full name (e.g. "Christopher Nolan") now lists the films and shows they directed first, then ones they wrote or acted in, followed by the usual title matches.
 - Ask: "thriller or horror" now means either genre (it used to require both).
 - Ask: "sexy", "steamy", "erotic" or "sensual" look for titles with sex / nudity the same way the Search filter does; "no nudity", "no violence" or "not scary" leave those out.

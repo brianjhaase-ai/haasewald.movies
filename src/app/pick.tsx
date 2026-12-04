@@ -7,7 +7,7 @@ import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { imageUrl } from '@/lib/api/tmdb';
 import { getPeople, getUserTitle, upsertUserTitle } from '@/lib/db/repo';
-import { PICK_TIERS, diversify, loadCtx, othersSaw, profileFor, rememberFeatures, runSearch, setSeen, sortResults, type ForWhom, type ScoredTitle } from '@/lib/engine';
+import { HOME_MIN_SCORE, PICK_TIERS, diversify, loadCtx, othersSaw, pickRound, profileFor, rememberFeatures, setSeen, sortResults, type ForWhom, type ScoredTitle } from '@/lib/engine';
 import type { MediaType } from '@/lib/types';
 import { Chip, Empty, ErrorBox, Loading, ProviderBadge, PublicRatings, ScoreBadge, openTitle } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
@@ -61,12 +61,12 @@ export default function Pick() {
       const ctx = await loadCtx();
       const got: ScoredTitle[] = [];
       for (let tries = 0; tries < 8 && got.length < 10; tries++) {
-        const r = await runSearch(
-          { mediaType: mt, watched: 'unwatched', sort: 'personal', ...PICK_TIERS[st.tier], runtimeMax: short && mt === 'movie' ? 120 : undefined },
-          { pages: 3, startPage: st.page, profile: profileFor(ctx, who) },
-        );
+        const r = await pickRound(profileFor(ctx, who), { mediaType: mt, tier: st.tier, page: st.page, runtimeMax: short && mt === 'movie' ? 120 : undefined });
         if (gen !== cur.current.gen) return;
+        // Weak matches only once the strong ones have run out (last quality bar, or a second time through).
+        const strict = st.tier < PICK_TIERS.length - 1 && !st.allowSkipped;
         for (const x of diversify(sortResults(r.results), 3)) {
+          if (strict && x.breakdown.score < HOME_MIN_SCORE) continue;
           const u = ctx.users.get(x.key);
           // Watching together: skip anything one of the others has already seen.
           if (othersSaw(ctx, who, x.key)) continue;
@@ -74,7 +74,7 @@ export default function Pick() {
           st.shown.add(x.key);
           got.push(x);
         }
-        st.page += 3;
+        st.page += r.step;
         if (r.exhausted || st.page > 500) {
           st.page = 1;
           st.tier += 1;

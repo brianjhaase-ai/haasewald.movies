@@ -4,7 +4,7 @@ jest.mock('../db', () => ({ sqliteCache: { get: jest.fn(), set: jest.fn() } }));
 jest.mock('../db/repo', () => ({}));
 
 /* eslint-disable import/first */
-import { blockedTrait } from '../engine';
+import { blockedTrait, favouriteGenres } from '../engine';
 import { extractFeatures, ratedTier, withGenreHints } from '../recommend/features';
 import { buildProfile } from '../recommend/profile';
 import { parseIntent } from '../search/intent';
@@ -162,5 +162,12 @@ describe('Searching a person by name', () => {
     expect(it2.traits).toContain('sexual');
     expect(parseIntent('a thriller and horror').genreMode).toBeUndefined();
     expect(parseIntent('a thriller with no nudity').avoidTraits).toContain('sexual');
+  });
+
+  it('Pick for tonight searches the genres you clearly like, strongest first', () => {
+    const p = buildProfile([]);
+    const f = (feature: string, effective: number) => ({ feature, learned: effective, effective, support: 3, positive: [], negative: [] });
+    p.features = { 'genre:Horror': f('genre:Horror', 0.7), 'genre:Thriller': f('genre:Thriller', 0.3), 'genre:Family': f('genre:Family', -0.2), 'genre:Drama': f('genre:Drama', 0.05), 'kw:ghost': f('kw:ghost', 0.9) };
+    expect(favouriteGenres(p)).toEqual(['Horror', 'Thriller']);
   });
 });

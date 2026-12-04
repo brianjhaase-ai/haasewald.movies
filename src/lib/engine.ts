@@ -987,11 +987,71 @@ export const PICK_TIERS = [
   { minTmdb: 5, minVotes: 10 },
 ];
 
+/** Your strongest genres (liked clearly, not just seen a lot), best first. */
+export function favouriteGenres(p: Profile, n = 3): string[] {
+  return Object.values(p.features)
+    .filter((f) => f.feature.startsWith('genre:') && f.effective > 0.1)
+    .sort((a, b) => b.effective - a.effective)
+    .slice(0, n)
+    .map((f) => f.feature.slice('genre:'.length));
+}
+
+const likes = (p: Profile, key: string) => (p.features[key]?.effective ?? 0) > 0.1;
+const PICK_KIDS_GENRES: Record<MediaType, string[]> = { movie: ['Family', 'Animation'], tv: ['Kids', 'Family', 'Animation'] };
+
 /**
- * Get Pick for tonight ready in the background: runs the same first search Pick makes when it
+ * One round of Pick for tonight. Instead of only the most popular titles on your services (mostly
+ * family and superhero films), it searches your favourite genres, titles like the ones you rated
+ * highest, and a general search, then ranks them all by your taste. Family/animation and superhero
+ * films are left out unless you've liked them.
+ */
+export async function pickRound(
+  profile: Profile,
+  o: { mediaType: MediaType; tier: number; page: number; runtimeMax?: number },
+): Promise<{ results: ScoredTitle[]; exhausted: boolean; step: number }> {
+  const mt = o.mediaType;
+  const genres = await tmdb.genres(mt).catch(() => []);
+  const idOf = (n: string) => genres.find((g) => g.name.toLowerCase() === n.toLowerCase())?.id;
+  const ids = (names: string[]) => names.map(idOf).filter((x): x is number => typeof x === 'number');
+  const excludeGenreIds = ids(PICK_KIDS_GENRES[mt].filter((n) => !likes(profile, `genre:${n}`)));
+  const excludeKeywordIds: number[] = [];
+  if (!likes(profile, 'kw:superhero')) {
+    const k = (await tmdb.searchKeyword('superhero').catch(() => [])).find((x) => x.name.toLowerCase() === 'superhero');
+    if (k) excludeKeywordIds.push(k.id);
+  }
+  const base: SearchCriteria = {
+    mediaType: mt,
+    watched: 'unwatched',
+    sort: 'personal',
+    ...PICK_TIERS[o.tier],
+    runtimeMax: o.runtimeMax,
+    excludeGenreIds,
+    excludeKeywordIds,
+  };
+  const fav = ids(favouriteGenres(profile)).filter((g) => !excludeGenreIds.includes(g));
+  const step = fav.length ? 1 : 3;
+  const paged = [
+    runSearch(base, { pages: step, startPage: o.page, profile }),
+    ...fav.map((g) => runSearch({ ...base, genreIds: [g] }, { pages: step, startPage: o.page, profile })),
+  ];
+  // Titles like your highest-rated ones (first round only; TMDB's own "if you liked this").
+  const seeds = o.page === 1 && o.tier === 0 ? profile.liked.filter((l) => l.key.startsWith(`${mt}:`)).slice(0, 3) : [];
+  const similar = seeds.map((s) =>
+    runSearch({ ...base, similarTo: [{ mediaType: mt, id: +s.key.split(':')[1], title: s.title }] }, { pages: 1, profile }),
+  );
+  const done = await Promise.all(paged.map((x) => x.catch(() => null)));
+  const sims = await Promise.all(similar.map((x) => x.catch(() => null)));
+  const all = [...done, ...sims].flatMap((r) => r?.results ?? []);
+  const kids = new Set(excludeGenreIds);
+  const results = [...new Map(all.map((t) => [t.key, t])).values()].filter((t) => !t.detail.genres.some((g) => kids.has(g.id)));
+  return { results, exhausted: done.every((r) => !r || r.exhausted), step };
+}
+
+/**
+ * Get Pick for tonight ready in the background: runs the same first round Pick makes when it
  * opens (movies, for you), so its downloads are already saved when you tap it.
  */
 export async function warmPick(): Promise<void> {
   const ctx = await loadCtx();
-  await runSearch({ mediaType: 'movie', watched: 'unwatched', sort: 'personal', ...PICK_TIERS[0], runtimeMax: undefined }, { pages: 3, startPage: 1, profile: profileFor(ctx, 'me') });
+  await pickRound(profileFor(ctx, 'me'), { mediaType: 'movie', tier: 0, page: 1 });
 }
