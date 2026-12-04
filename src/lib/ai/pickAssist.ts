@@ -45,10 +45,13 @@ export async function narrowDown(
   settings: AppSettings,
   message: string,
   onStatus: (s: string) => void,
+  opts: { auto?: boolean } = {},
 ): Promise<AssistResult> {
   if (!settings.aiEnabled) return { unavailable: 'The AI assistant is off. Turn it on in Profile › AI Assistant.' };
   const intent = { ...EMPTY_INTENT, count: ASSIST_PICKS };
   const st = await phoneAiStatus();
+  // In the background, never start the phone AI's one-time setup or wait for it.
+  if (opts.auto && st !== 'available' && st !== 'unavailable') return { unavailable: 'The phone’s AI isn’t ready yet.' };
   if (st !== 'unavailable') {
     if (st !== 'available') onStatus('Getting your phone’s AI ready (one time)…');
     if (await phoneAiReady()) {

@@ -14,6 +14,7 @@ import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
 import { WhoChips } from '@/ui/WhoChips';
 import { NOT_FOR_ME_LABEL, NotForMeReasons } from '@/ui/NotForMeReasons';
+import type { AiPick } from '@/lib/ai/assistant';
 import { narrowDown, pickAssistMessage, type PickNote } from '@/lib/ai/pickAssist';
 
 /**
@@ -121,19 +122,70 @@ export default function Pick() {
 
   const t: ScoredTitle | undefined = list[index];
 
+  // The latest position, for AI answers that arrive after you've moved on.
+  const indexRef = useRef(0);
+  useEffect(() => {
+    indexRef.current = index;
+  }, [index]);
+  const skipsSinceAi = useRef(0);
+  const autoBusy = useRef(false);
+
   const note = (action: PickNote['action'], reasons?: string[]) => {
-    if (t) notes.current.push({ title: t.detail.title, genres: t.detail.genres.map((g) => g.name), action, reasons });
+    if (!t) return;
+    notes.current.push({ title: t.detail.title, genres: t.detail.genres.map((g) => g.name), action, reasons });
+    if (action === 'saved') return;
+    // Every 3 skips the AI quietly re-sorts what comes next, while you look at the next pick.
+    skipsSinceAi.current += 1;
+    if (skipsSinceAi.current >= 3 && !aiBusy && !autoBusy.current) {
+      skipsSinceAi.current = 0;
+      void autoAssist();
+    }
   };
+
+  /** Puts the AI's picks at position `at` (the rest keep their order) and remembers its reasons. */
+  function applyPicks(picks: AiPick[], at: number) {
+    const chosen = new Set(picks.map((p) => p.title.key));
+    setAiReasons((m) => ({ ...m, ...Object.fromEntries(picks.map((p) => [p.title.key, p.reason])) }));
+    setList((l) => {
+      const before = l.slice(0, at);
+      const done = new Set(before.map((x) => x.key));
+      const fresh = picks.map((p) => p.title).filter((x) => !done.has(x.key));
+      return [...before, ...fresh, ...l.slice(at).filter((x) => !chosen.has(x.key))];
+    });
+  }
+
+  async function ask(from: number, auto: boolean) {
+    const gen = cur.current.gen;
+    const ctx = await loadCtx();
+    const pool = list.slice(from, from + 25);
+    if (pool.length < 2) return null;
+    const msg = pickAssistMessage(notes.current, { short, tv: mt === 'tv', together: who !== 'me' });
+    const r = await narrowDown(pool, profileFor(ctx, who), ctx.settings, msg, auto ? () => {} : setAiBusy, { auto });
+    // Movies/TV or who's watching changed meanwhile: the answer is for another list.
+    return gen === cur.current.gen ? r : null;
+  }
+
+  async function autoAssist() {
+    autoBusy.current = true;
+    try {
+      // Leave the pick on screen alone; re-sort from the one after it.
+      const r = await ask(index + 1, true);
+      if (!r || 'unavailable' in r || !r.picks.length) return;
+      applyPicks(r.picks, indexRef.current + 1);
+    } catch {
+      // Quiet: Quick pick simply carries on in the app's own order.
+    } finally {
+      autoBusy.current = false;
+    }
+  }
 
   async function helpMeChoose() {
     if (aiBusy || !t) return;
     setAiBusy('Asking the AI…');
     setFlash(null);
     try {
-      const ctx = await loadCtx();
-      const pool = list.slice(index, index + 25);
-      const msg = pickAssistMessage(notes.current, { short, tv: mt === 'tv', together: who !== 'me' });
-      const r = await narrowDown(pool, profileFor(ctx, who), ctx.settings, msg, setAiBusy);
+      const r = await ask(index, false);
+      if (!r) return;
       if ('unavailable' in r) {
         setFlash(r.unavailable);
         return;
@@ -142,9 +194,8 @@ export default function Pick() {
         setFlash('The AI couldn’t choose this time. Keep going and try again.');
         return;
       }
-      const chosen = new Set(r.picks.map((p) => p.title.key));
-      setAiReasons((m) => ({ ...m, ...Object.fromEntries(r.picks.map((p) => [p.title.key, p.reason])) }));
-      setList((l) => [...l.slice(0, index), ...r.picks.map((p) => p.title), ...l.slice(index).filter((x) => !chosen.has(x.key))]);
+      skipsSinceAi.current = 0;
+      applyPicks(r.picks, indexRef.current);
       setAskWhy(false);
       setFlash(r.intro || `The AI’s top ${r.picks.length} for tonight are next.`);
     } catch (e) {
@@ -215,7 +266,7 @@ export default function Pick() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 }}>
           <Chip label={aiBusy ? 'Thinking…' : 'Help me choose'} icon="sparkles-outline" selected={!!aiBusy} onPress={() => void helpMeChoose()} />
           <Text style={[T.small, { flex: 1 }]} numberOfLines={2}>
-            {aiBusy ?? 'AI picks 3 for tonight, away from what you skipped.'}
+            {aiBusy ?? 'The AI also re-sorts what’s next after every 3 skips.'}
           </Text>
         </View>
       ) : null}

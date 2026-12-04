@@ -2,7 +2,7 @@ Version 0.1.29: learns content ratings (G, PG, PG-13, R)
 
 - The app now knows each title's US rating (G, PG, PG-13, R, and the TV ones like TV-G and TV-MA) and learns from it: turn down three G films (and like none) and it stops showing G films. Ratings you like, such as R, count toward what it suggests.
 - Profile › Taste Profile › Never show me has a new "Content ratings" row: tap Rated G, PG, PG-13 or R to leave them out yourself; tap again to bring them back.
-- Quick pick has a new "Help me choose" button. The AI (your phone's own, or Claude with your key) looks at the titles coming up next and at what you skipped or turned down tonight, then moves its 3 best picks to the front, each with "Why the AI picked this".
+- Quick pick has a new "Help me choose" button. The AI (your phone's own, or Claude with your key) looks at the titles coming up next and at what you skipped or turned down tonight, then moves its 3 best picks to the front, each with "Why the AI picked this". It also does this by itself after every 3 skips, in the background while you look at the next title, so there is no waiting (it never starts the phone AI's one-time download on its own).
 - The AI in Ask and Quick pick is now told your "Never show me" choices and the content ratings you lean to, and sees each title's rating.
 - Your past ratings and "Not for me" choices are re-read once in the background so they count toward ratings and the separate sci-fi and fantasy traits.
 
