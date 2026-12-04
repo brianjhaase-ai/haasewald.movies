@@ -115,6 +115,8 @@ export default function RootLayout() {
           <Stack.Screen name="stats" options={{ title: 'Family Stats' }} />
           <Stack.Screen name="leaving" options={{ title: 'Leaving Soon' }} />
           <Stack.Screen name="pick" options={{ title: 'Pick for Tonight' }} />
+          {/* Ask has its own header with a back arrow. (It was a hidden tab, but Expo Router 58 sends hidden tabs back to Home.) */}
+          <Stack.Screen name="assistant" options={{ headerShown: false }} />
           <Stack.Screen name="poll" options={{ title: 'Movie Night Poll' }} />
           <Stack.Screen name="new" options={{ title: 'New on Your Services' }} />
           <Stack.Screen name="quickrate" options={{ title: 'Mark What You’ve Seen' }} />

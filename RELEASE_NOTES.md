@@ -1,3 +1,7 @@
+Version 2.0.1: Ask opens again
+
+- Fixed "Ask for something specific" on Home jumping straight back to Home instead of opening Ask.
+
 Version 2.0: phone AI working, AI help in Quick pick, content ratings
 
 - Includes everything listed under 0.1.29 below (it was never released on its own).

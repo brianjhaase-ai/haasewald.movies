@@ -211,7 +211,7 @@ async function settle() {
 const SCREENS: [string, () => React.ComponentType, Record<string, string>][] = [
   ['Home', () => require('@/app/(tabs)/index').default, {}],
   ['Search', () => require('@/app/(tabs)/search').default, {}],
-  ['Assistant', () => require('@/app/(tabs)/assistant').default, {}],
+  ['Assistant', () => require('@/app/assistant').default, {}],
   ['Watchlist', () => require('@/app/(tabs)/watchlist').default, {}],
   ['Settings', () => require('@/app/(tabs)/settings').default, {}],
   ['Title', () => require('@/app/title/[type]/[id]').default, { type: 'movie', id: '1' }],
@@ -269,7 +269,7 @@ describe('key flows', () => {
   });
 
   test('assistant answers without AI using real titles', async () => {
-    const Assistant = require('@/app/(tabs)/assistant').default;
+    const Assistant = require('@/app/assistant').default;
     await render(<Assistant />);
     await settle();
     await fireEvent.press(screen.getByText('Find five gritty crime movies'));
