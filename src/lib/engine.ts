@@ -473,6 +473,15 @@ export function blockedTrait(t: Pick<ScoredTitle, 'features' | 'detail'>, profil
   return null;
 }
 
+/** TMDB keyword ids for a trait (Filters › Traits), from its keyword names; exact names only. */
+async function traitKeywordIds(key: string): Promise<number[]> {
+  const names = SEARCH_TRAITS.find((t) => t.key === key)?.keywords ?? [];
+  const found = await Promise.all(
+    names.map(async (n) => (await tmdb.searchKeyword(n).catch(() => [])).find((k) => k.name.toLowerCase() === n)?.id),
+  );
+  return [...new Set(found.filter((x): x is number => typeof x === 'number'))];
+}
+
 /** Filters › Traits: has every trait looked for, and none of those avoided. */
 export function traitsOk(f: FeatureVec, want: string[], avoid: string[]): boolean {
   return want.every((k) => (f[`aspect:${k}`] ?? 0) >= TRAIT_MIN) && !avoid.some((k) => (f[`aspect:${k}`] ?? 0) >= TRAIT_MIN);
@@ -496,12 +505,29 @@ export async function runSearch(c: SearchCriteria, opts: { pages?: number; start
   const want = c.wantTraits ?? [];
   const avoidT = c.avoidTraits ?? [];
   const oneKind: MediaType | null = c.mediaType === 'both' ? null : c.mediaType === 'tv' ? 'tv' : 'movie';
-  if ((want.length || avoidT.length) && oneKind && !c.query?.trim()) {
-    const g = (k: string) => SEARCH_TRAITS.find((t) => t.key === k)?.genres?.[oneKind] ?? [];
-    const wantG = want.flatMap(g);
-    const avoidG = avoidT.flatMap(g);
-    if (wantG.length && !c.genreIds?.length) c = { ...c, genreIds: wantG, genreMode: wantG.length > 1 ? 'any' : c.genreMode };
+  // Traits the search itself guarantees (asked of TMDB by genre or keyword), so no second guess is needed.
+  const sure = new Set<string>();
+  const discovering = browsing && !c.query?.trim() && !c.similarTo?.length;
+  if ((want.length || avoidT.length) && discovering) {
+    const trait = (k: string) => SEARCH_TRAITS.find((t) => t.key === k);
+    // Looked for: one trait is asked of TMDB directly (its genre, or else any of its keywords); the others are checked below.
+    const first = want[0];
+    const g = first && oneKind ? (trait(first)?.genres?.[oneKind] ?? []) : [];
+    if (first && g.length && !c.genreIds?.length) {
+      c = { ...c, genreIds: g, genreMode: g.length > 1 ? 'any' : c.genreMode };
+      sure.add(first);
+    } else if (first && !c.keywordIds?.length) {
+      const ids = await traitKeywordIds(first);
+      if (ids.length) {
+        c = { ...c, keywordIds: ids };
+        sure.add(first);
+      }
+    }
+    // Avoided: their genres and keywords are left out of the search.
+    const avoidG = oneKind ? avoidT.flatMap((k) => trait(k)?.genres?.[oneKind] ?? []) : [];
     if (avoidG.length) c = { ...c, excludeGenreIds: [...new Set([...(c.excludeGenreIds ?? []), ...avoidG])] };
+    const avoidK = (await Promise.all(avoidT.map(traitKeywordIds))).flat();
+    if (avoidK.length) c = { ...c, excludeKeywordIds: [...new Set([...(c.excludeKeywordIds ?? []), ...avoidK])] };
   }
   if (want.length || avoidT.length) opts = { ...opts, profile: profileWithIntent(opts.profile ?? ctx.profile, { traits: want, avoidTraits: avoidT }) };
   // "Never show me": leave those genres out of the search itself, and filter the rest below.
@@ -589,13 +615,9 @@ export async function runSearch(c: SearchCriteria, opts: { pages?: number; start
   let enriched = await enrich(summaries, ctx, { needImdb, profile: opts.profile, weights: opts.weights });
   if (browsing && avoidProfile.avoid.length) enriched = enriched.filter((t) => !blockedTrait(t, avoidProfile, askedGenres));
   if (avoidT.length) enriched = enriched.filter((t) => traitsOk(t.features, [], avoidT));
-  if (want.length) {
-    // Few titles are tagged with some traits; when only a handful clearly have them, show those
-    // first (they score higher) and the closest of the rest after, instead of an empty list.
-    const sure = enriched.filter((t) => traitsOk(t.features, want, []));
-    if (sure.length >= 5 || textSearch) enriched = sure;
-    else if (enriched.length) notes.push(`Only ${sure.length || 'no'} title${sure.length === 1 ? ' is' : 's are'} clearly marked “${want.map((k) => SEARCH_TRAITS.find((x) => x.key === k)?.label ?? k).join(', ').toLowerCase()}” here, so the closest matches follow.`);
-  }
+  // Looked-for traits the search couldn't guarantee: keep only titles that clearly have them.
+  const check = want.filter((k) => !sure.has(k));
+  if (check.length) enriched = enriched.filter((t) => traitsOk(t.features, check, []));
   if (textSearch) {
     // Title search shows everything that matches the text (with availability badges),
     // filtered only by the seen/not-seen choice.

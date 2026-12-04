@@ -130,15 +130,15 @@ export const FEATURES_MARK = 'meta:v3';
  * Traits Search can look for or avoid (Filters › Traits). Moved out of "Not for me": they're sometimes
  * exactly what you want. `genres` helps the search find them (movie / TV genre ids).
  */
-export const SEARCH_TRAITS: { key: string; label: string; genres?: { movie: number[]; tv: number[] } }[] = [
-  { key: 'violent', label: 'Violence' },
-  { key: 'gross', label: 'Gross / disturbing' },
-  { key: 'scary', label: 'Scary', genres: { movie: [27], tv: [] } },
-  { key: 'sexual', label: 'Sex / nudity' },
-  { key: 'dark-tone', label: 'Dark' },
-  { key: 'sad', label: 'Sad' },
-  { key: 'romantic', label: 'Romance', genres: { movie: [10749], tv: [] } },
-  { key: 'action-heavy', label: 'Action', genres: { movie: [28], tv: [10759] } },
+export const SEARCH_TRAITS: { key: string; label: string; genres?: { movie: number[]; tv: number[] }; keywords?: string[] }[] = [
+  { key: 'violent', label: 'Violence', keywords: ['violence', 'graphic violence', 'gore', 'brutality', 'massacre', 'shootout', 'gun violence'] },
+  { key: 'gross', label: 'Gross / disturbing', keywords: ['gore', 'body horror', 'torture', 'disturbing', 'splatter', 'cannibalism'] },
+  { key: 'scary', label: 'Scary', genres: { movie: [27], tv: [] }, keywords: ['horror', 'supernatural horror', 'slasher', 'haunting', 'possession'] },
+  { key: 'sexual', label: 'Sex / nudity', keywords: ['nudity', 'female nudity', 'male nudity', 'sex scene', 'erotic thriller', 'erotic movie', 'sexuality', 'eroticism'] },
+  { key: 'dark-tone', label: 'Dark', keywords: ['neo-noir', 'nihilism', 'bleak', 'gritty', 'dark', 'moral ambiguity'] },
+  { key: 'sad', label: 'Sad', keywords: ['tragedy', 'grief', 'tearjerker', 'loss of loved one', 'terminal illness', 'death of a child'] },
+  { key: 'romantic', label: 'Romance', genres: { movie: [10749], tv: [] }, keywords: ['romance', 'love', 'romantic'] },
+  { key: 'action-heavy', label: 'Action', genres: { movie: [28], tv: [10759] }, keywords: ['shootout', 'car chase', 'martial arts', 'explosion'] },
 ];
 /** A title counts as having a trait from this strength (a keyword or genre that points to it). */
 export const TRAIT_MIN = 0.3;

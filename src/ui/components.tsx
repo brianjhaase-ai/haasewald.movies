@@ -191,7 +191,7 @@ export function SeenMark() {
 }
 
 /** One-tap Seen it / Not seen toggle for list rows. */
-export function SeenButton({ t }: { t: ScoredTitle }) {
+export function SeenButton({ t, iconOnly }: { t: ScoredTitle; iconOnly?: boolean }) {
   const [seen, setSeenState] = React.useState(isSeen(t.user));
   const [busy, setBusy] = React.useState(false);
   const apply = async (next: boolean) => {
@@ -214,16 +214,40 @@ export function SeenButton({ t }: { t: ScoredTitle }) {
     } else apply(!seen);
   };
   return (
-    <Pressable onPress={toggle} disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel={seen ? 'Seen. Tap to mark not seen' : 'Mark as seen'} style={({ pressed }) => [styles.seenButton, seen && styles.seenButtonOn, pressed && { opacity: 0.6 }]}>
-      <Ionicons name={seen ? 'checkmark-circle' : 'eye-outline'} size={14} color={seen ? C.ok : C.muted} />
-      <Text style={[styles.seenButtonText, seen && { color: C.ok }]}>{seen ? 'Seen' : 'Seen it?'}</Text>
+    <Pressable onPress={toggle} disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel={seen ? 'Seen. Tap to mark not seen' : 'Mark as seen'} style={({ pressed }) => [styles.seenButton, iconOnly && { minWidth: 38, width: 38, height: 38, paddingHorizontal: 0 }, seen && styles.seenButtonOn, pressed && { opacity: 0.6 }]}>
+      <Ionicons name={seen ? 'checkmark-circle' : 'eye-outline'} size={iconOnly ? 18 : 14} color={seen ? C.ok : C.muted} />
+      {iconOnly ? null : <Text style={[styles.seenButtonText, seen && { color: C.ok }]}>{seen ? 'Seen' : 'Seen it?'}</Text>}
     </Pressable>
   );
 }
 
-/** Full-width list row for search results / watchlist. */
-export function TitleListItem({ t, right, footer }: { t: ScoredTitle; right?: React.ReactNode; footer?: React.ReactNode }) {
+/** Full-width list row for search results / watchlist. `compact` fits 5–6 on a phone screen (Search). */
+export function TitleListItem({ t, right, footer, compact }: { t: ScoredTitle; right?: React.ReactNode; footer?: React.ReactNode; compact?: boolean }) {
   const d = t.detail;
+  if (compact) {
+    const imdb = t.ratings?.imdbRating ?? t.detail.tmdbRating;
+    const rating = imdb != null ? imdb.toFixed(1) : '';
+    return (
+      <Pressable onPress={() => openTitle(d.mediaType, d.id)} style={({ pressed }) => [styles.listItem, { padding: 8, marginBottom: 6, alignItems: 'center' }, pressed && { backgroundColor: C.cardHi }]}>
+        <Poster path={d.posterPath} width={46} />
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={[T.h3, { fontSize: 15.5 }]} numberOfLines={1}>
+            {d.title}
+          </Text>
+          <Text style={[T.small, { marginTop: 1 }]} numberOfLines={1}>
+            {[d.year, d.mediaType === 'tv' ? 'Series' : d.runtime ? `${d.runtime} min` : null, d.genres[0]?.name, rating ? `★ ${rating}` : null]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 5, flexWrap: 'wrap' }}>
+            <ScoreBadge score={t.breakdown.score} />
+            <ProviderBadge t={t} />
+          </View>
+        </View>
+        <View style={{ marginLeft: 8 }}>{right ?? <SeenButton t={t} iconOnly />}</View>
+      </Pressable>
+    );
+  }
   return (
     <Pressable onPress={() => openTitle(d.mediaType, d.id)} style={({ pressed }) => [styles.listItem, pressed && { backgroundColor: C.cardHi }]}>
       <View style={{ alignItems: 'center' }}>

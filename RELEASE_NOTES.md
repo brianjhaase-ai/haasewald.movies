@@ -1,3 +1,8 @@
+Version 2.0.2: trait filters that work, more results on screen
+
+- Search › Filters › Traits: looking for a trait now asks the film database for titles tagged with it (for Sex / nudity: "nudity", "sex scene", "erotic thriller"…; Scary, Romance and Action use their genre), so the results really have it. Only a title clearly showing a second trait you look for is kept. Avoiding a trait leaves its tagged titles out of the search itself.
+- Search results are more compact, so 5–6 fit on the screen instead of 3. The eye button marks a title as seen.
+
 Version 2.0.1: Ask opens again, traits in Search filters, best matches first on Home
 
 - Fixed "Ask for something specific" on Home jumping straight back to Home instead of opening Ask.

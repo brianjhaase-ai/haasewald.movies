@@ -85,6 +85,11 @@ describe('discover params', () => {
     expect(p.with_watch_providers).toBeUndefined();
     expect(p.page).toBe('2');
   });
+  test('trait keywords: any of the looked-for ones, none of the avoided ones', () => {
+    const p = toDiscoverParams({ mediaType: 'movie', keywordIds: [1, 2], excludeKeywordIds: [3, 4] }, 'movie', { region: 'US', providerIds: [], monetization: [], page: 1, now: NOW });
+    expect(p.with_keywords).toBe('1|2');
+    expect(p.without_keywords).toBe('3,4');
+  });
   test('monetization mapping', () => {
     expect(monetizationFor(['included']).sort()).toEqual(['ads', 'flatrate', 'free']);
     expect(monetizationFor(['included', 'free_ads', 'rent']).sort()).toEqual(['ads', 'flatrate', 'free', 'rent']);

@@ -13,6 +13,7 @@ export interface SearchCriteria {
   genreMode?: 'all' | 'any';
   excludeGenreIds?: number[];
   keywordIds?: number[];
+  excludeKeywordIds?: number[]; // without any of these (Filters › Traits, avoided)
   keywordNames?: string[]; // display only
   yearFrom?: number;
   yearTo?: number;
@@ -68,6 +69,7 @@ export function toDiscoverParams(
   if (c.genreIds?.length) p.with_genres = c.genreIds.join(sep);
   if (c.excludeGenreIds?.length) p.without_genres = c.excludeGenreIds.join(',');
   if (c.keywordIds?.length) p.with_keywords = c.keywordIds.join('|');
+  if (c.excludeKeywordIds?.length) p.without_keywords = c.excludeKeywordIds.join(',');
   const dateFrom = mediaType === 'movie' ? 'primary_release_date.gte' : 'first_air_date.gte';
   const dateTo = mediaType === 'movie' ? 'primary_release_date.lte' : 'first_air_date.lte';
   const now = opts.now ?? new Date();

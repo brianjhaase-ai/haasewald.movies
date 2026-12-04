@@ -131,7 +131,7 @@ export default function Search() {
         style={{ marginTop: 10 }}
         data={results.data?.results ?? []}
         keyExtractor={(t) => t.key}
-        renderItem={({ item }) => <TitleListItem t={item} />}
+        renderItem={({ item }) => <TitleListItem t={item} compact />}
         ListHeaderComponent={
           <>
             {results.error && <ErrorBox error={results.error} onRetry={results.reload} />}
