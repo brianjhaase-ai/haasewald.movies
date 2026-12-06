@@ -16,7 +16,7 @@ import { WEIGHT_LABELS, type ScoreWeights } from '@/lib/recommend/score';
 import { streamingAvailability, tmdb } from '@/lib/services';
 import type { AvailabilitySummary, MediaType } from '@/lib/types';
 import { AvailabilityPanel } from '@/ui/AvailabilityPanel';
-import { CastStrip } from '@/ui/CastStrip';
+import { CastSection } from '@/ui/CastStrip';
 import { NotForMeReasons } from '@/ui/NotForMeReasons';
 import { Card, ErrorBox, Loading, ProviderBadge, PublicRatings, ScoreBadge, SectionTitle, TitleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
@@ -213,12 +213,7 @@ export default function TitleScreen() {
         {trailer ? <TrailerPlayer title={d.title} videos={d.videos} visible={trailerOpen} onClose={() => setTrailerOpen(false)} /> : null}
       </View>
 
-      {d.cast.length ? (
-        <>
-          <SectionTitle style={{ paddingHorizontal: S.pad }}>Cast</SectionTitle>
-          <CastStrip cast={d.cast} />
-        </>
-      ) : null}
+      <CastSection cast={d.cast} />
 
       <SectionTitle style={{ paddingHorizontal: S.pad }}>Where to watch</SectionTitle>
       <View style={{ paddingHorizontal: S.pad }}>

@@ -2,7 +2,7 @@ Version 2.0.5: cast with photos, Ask uses your notes
 
 - Ask reads your private notes (Rate it › Private notes). Write "Good for Casey" on a title, then ask "show me a movie Casey would like": the titles you noted for Casey come first, then more like them. Notes such as "not for Casey" or "Casey hated it" are left out.
 
-- A title's page has a Cast row right under the plot: the main actors with their photos and who they play (swipe sideways for more). Tap someone to see their other films and shows.
+- A title's page has a Cast row right under the plot: the main actors with their photos and who they play (swipe sideways for more). Tap someone to see their other films and shows. "See all" next to the Cast heading pops out the whole cast with bigger photos.
 
 Version 2.0.3: Pick for tonight follows your taste, director search, Ask understands "or" and "sexy"
 
