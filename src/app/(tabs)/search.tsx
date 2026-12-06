@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/ui/Text';
@@ -23,6 +24,16 @@ export default function Search() {
   const [pages, setPages] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [genreNames, setGenreNames] = useState<Record<number, string>>({});
+
+  // Opened from a title's Cast row: search for that person straight away.
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  useEffect(() => {
+    if (!q) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- filling the box from the link
+    setText(q);
+    setPages(1);
+    setCriteria((c) => ({ ...c, query: q }));
+  }, [q]);
 
   useEffect(() => {
     Promise.all([tmdb.genres('movie'), tmdb.genres('tv')])

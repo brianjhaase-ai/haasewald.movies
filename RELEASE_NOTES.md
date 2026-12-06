@@ -1,3 +1,7 @@
+Version 2.0.4: cast with photos
+
+- A title's page has a Cast row right under the plot: the main actors with their photos and who they play (swipe sideways for more). Tap someone to see their other films and shows.
+
 Version 2.0.3: Pick for tonight follows your taste, director search, Ask understands "or" and "sexy"
 
 - Pick for tonight now starts from your favourite genres (for example Horror, if that's what you rate highest) and from films like the ones you rated highest, instead of the most popular films on your services. Family/animated films and superhero films are left out unless you've liked some. Weak matches (under 45%) only show up after the strong ones run out.

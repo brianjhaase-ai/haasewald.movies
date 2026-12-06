@@ -16,6 +16,7 @@ import { WEIGHT_LABELS, type ScoreWeights } from '@/lib/recommend/score';
 import { streamingAvailability, tmdb } from '@/lib/services';
 import type { AvailabilitySummary, MediaType } from '@/lib/types';
 import { AvailabilityPanel } from '@/ui/AvailabilityPanel';
+import { CastStrip } from '@/ui/CastStrip';
 import { NotForMeReasons } from '@/ui/NotForMeReasons';
 import { Card, ErrorBox, Loading, ProviderBadge, PublicRatings, ScoreBadge, SectionTitle, TitleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
@@ -212,6 +213,13 @@ export default function TitleScreen() {
         {trailer ? <TrailerPlayer title={d.title} videos={d.videos} visible={trailerOpen} onClose={() => setTrailerOpen(false)} /> : null}
       </View>
 
+      {d.cast.length ? (
+        <>
+          <SectionTitle style={{ paddingHorizontal: S.pad }}>Cast</SectionTitle>
+          <CastStrip cast={d.cast} />
+        </>
+      ) : null}
+
       <SectionTitle style={{ paddingHorizontal: S.pad }}>Where to watch</SectionTitle>
       <View style={{ paddingHorizontal: S.pad }}>
         <AvailabilityPanel summary={b.availability} title={d.title} secondaryError={b.secondaryError} hasSecondaryKey={q.data.hasSA} leaving={leavingNote(b.secondary)} />
@@ -264,7 +272,6 @@ export default function TitleScreen() {
         {d.directors.length ? <Credit label="Director" names={d.directors.map((p) => p.name)} /> : null}
         {d.creators.length ? <Credit label="Created by" names={d.creators.map((p) => p.name)} /> : null}
         {d.writers.length ? <Credit label="Writers" names={d.writers.map((p) => `${p.name}${p.role && p.role !== 'Writer' && p.role !== 'Screenplay' ? ` (${p.role})` : ''}`)} /> : null}
-        {d.cast.length ? <Credit label="Cast" names={d.cast.slice(0, 10).map((p) => (p.role ? `${p.name} as ${p.role}` : p.name))} /> : null}
         <Credit label="Language" names={[d.originalLanguage ? languageName(d.originalLanguage) : '', ...d.spokenLanguages].filter((x, i, a) => x && a.indexOf(x) === i)} />
         {d.originCountries.length ? <Credit label="Country" names={d.originCountries} /> : null}
         {d.releaseDate ? <Credit label={d.mediaType === 'tv' ? 'First aired' : 'Released'} names={[d.releaseDate]} /> : null}
