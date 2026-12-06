@@ -1,3 +1,7 @@
+Version 2.0.6: an actor's other films, with posters
+
+- Tap a face in the Cast row (or someone in the "See all" pop-out) and the pop-out shows that person: a big photo, then posters of what they directed and acted in, most popular first. Ones you've seen are marked "Seen". Tap a poster to open it; "On my services" searches for their titles you can stream; "All cast" goes back to the list.
+
 Version 2.0.5: cast with photos, Ask uses your notes
 
 - Ask reads your private notes (Rate it › Private notes). Write "Good for Casey" on a title, then ask "show me a movie Casey would like": the titles you noted for Casey come first, then more like them. Notes such as "not for Casey" or "Casey hated it" are left out.

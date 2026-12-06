@@ -213,7 +213,7 @@ export default function TitleScreen() {
         {trailer ? <TrailerPlayer title={d.title} videos={d.videos} visible={trailerOpen} onClose={() => setTrailerOpen(false)} /> : null}
       </View>
 
-      <CastSection cast={d.cast} />
+      <CastSection cast={d.cast} current={`${d.mediaType}:${d.id}`} />
 
       <SectionTitle style={{ paddingHorizontal: S.pad }}>Where to watch</SectionTitle>
       <View style={{ paddingHorizontal: S.pad }}>
