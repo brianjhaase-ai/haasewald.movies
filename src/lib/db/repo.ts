@@ -47,7 +47,7 @@ export const AI_MODELS = [
 export const DEFAULT_SETTINGS: AppSettings = {
   availability: DEFAULT_AVAILABILITY_PREFS,
   weights: DEFAULT_WEIGHTS,
-  aiModel: 'claude-opus-5-5',
+  aiModel: 'claude-sonnet-5-5',
   aiEnabled: true,
   defaultMediaType: 'movie',
   hideWatched: true,
