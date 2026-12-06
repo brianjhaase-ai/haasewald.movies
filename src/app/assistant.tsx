@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { interpret, selectAndExplain } from '@/lib/ai/assistant';
 import { PHONE_MAX_PICKS, isPolicyRefusal, phoneAiReady, phoneAiStatus, phoneInterpret, phoneSelect } from '@/lib/ai/phone';
 import { addAssistantMessage, clearAssistantMessages, getAssistantMessages } from '@/lib/db/repo';
-import { candidatesForIntent, loadCtx } from '@/lib/engine';
+import { candidatesForIntent, enrich, loadCtx, type ScoredTitle } from '@/lib/engine';
+import { matchNotes } from '@/lib/search/noteMatch';
 import { describeCriteria } from '@/lib/search/criteria';
 import { parseIntent, withExplicit, type Intent } from '@/lib/search/intent';
 import { getSecret } from '@/lib/secrets';
@@ -126,6 +127,18 @@ export default function Assistant() {
         intent = parseIntent(text);
       }
       intent = withExplicit(intent, text);
+      // "A movie Casey would like": titles whose private notes mention Casey come first, and the
+      // search looks for more like them. The name is a note, not an actor to look up.
+      const fromNotes = matchNotes(text, ctx.users.values());
+      if (fromNotes.words.length) {
+        const re = new RegExp(`\\b(${fromNotes.words.join('|')})\\b`, 'i');
+        intent = { ...intent, people: intent.people.filter((p) => !re.test(p)) };
+        const seeds = fromNotes.titles.filter((u) => intent.mediaType === 'both' || u.mediaType === intent.mediaType).slice(0, 3).map((u) => u.title);
+        if (seeds.length && !intent.similarTo.length) intent = { ...intent, similarTo: seeds };
+      }
+      const notedTitles: ScoredTitle[] = fromNotes.titles.length
+        ? await enrich(fromNotes.titles.slice(0, 8).map((u) => ({ mediaType: u.mediaType, id: u.id, title: u.title, genreIds: [] })), ctx, { profile: ctx.profile }).catch(() => [])
+        : [];
       setBusy('Searching your services and checking availability…');
       const { results, notes: n2, criteria } = await candidatesForIntent(intent);
       notes.push(...n2, ...intent.notes.filter((x) => !n2.includes(x)));
@@ -177,7 +190,17 @@ export default function Assistant() {
         intro = `Here are the best matches I found${usedAi ? '' : ' (local ranking, AI off)'}:`;
         picks = results.slice(0, intent.count).map((t) => snap(t, t.explanation.slice(0, 2).join(' ')));
       }
-      if (!results.length) {
+      if (notedTitles.length) {
+        const noteOf = new Map(fromNotes.titles.map((u) => [`${u.mediaType}:${u.id}`, u.notes ?? '']));
+        const first = notedTitles.map((t) => snap(t, `Your note: “${noteOf.get(t.key)}”`));
+        const keys = new Set(first.map((p) => `${p.mediaType}:${p.id}`));
+        picks = [...first, ...picks.filter((p) => !keys.has(`${p.mediaType}:${p.id}`))];
+        const who = fromNotes.words.map((w) => w[0]!.toUpperCase() + w.slice(1)).join(', ');
+        intro = `${first.length === 1 ? 'The title' : `The ${first.length} titles`} your notes say fit ${who} first, then more like ${first.length === 1 ? 'it' : 'them'}:`;
+      } else if (fromNotes.words.length) {
+        notes.push('Your notes mention that, but only to say it wasn’t a good fit, so those titles were left out.');
+      }
+      if (!results.length && !notedTitles.length) {
         intro = 'I couldn’t find anything that matches all of that on your services. Try relaxing a filter, or allow free-with-ads or rentals in Settings → Streaming Services.';
       }
       await push({ role: 'assistant', text: intro, picks, notes: Array.from(new Set(notes)), criteria: criteriaText, usedAi, intent });
