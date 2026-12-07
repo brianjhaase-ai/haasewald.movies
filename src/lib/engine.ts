@@ -980,6 +980,86 @@ export async function setSeen(detail: TitleDetail, seen: boolean): Promise<void>
   });
 }
 
+// ---------------- Watching alone ----------------
+
+/** Scores only how well a title fits someone's own ratings (not quality, availability or popularity). */
+const FIT_WEIGHTS: ScoreWeights = { taste: 1, similarity: 0.6, quality: 0, availability: 0, runtime: 0, era: 0, popularity: 0, dislike: 1 };
+/** What FIT_WEIGHTS gives a title that says nothing either way about someone's taste. */
+export const FIT_NEUTRAL = Math.round((0.5 / 1.6) * 100);
+
+export interface FamilyFit {
+  /** 0..100, how much the family member most likely to want it would like it. */
+  fit: number;
+  /** Someone in the family rated it well, so it's not a solo film. */
+  liked: boolean;
+  /** Plain-words reason for the card, e.g. "Jamie rated it 3/10". */
+  reason: string;
+}
+
+/** How much the rest of the family (everyone in Household) would like a title, from their own ratings. */
+export function familyFit(ctx: Ctx, t: ScoredTitle): FamilyFit | null {
+  const others = ctx.people.filter((p) => {
+    const prof = ctx.personProfiles.get(p.id);
+    return (prof && prof.feedbackCount > 0) || ctx.personRatings.get(t.key)?.some((r) => r.personId === p.id);
+  });
+  if (!others.length) return null;
+  const names = (ids: string[]) => (ids.length <= 2 ? ids.join(' and ') : `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`);
+  let best = -1;
+  let liked = false;
+  let likedBy = '';
+  const disliked: string[] = [];
+  for (const p of others) {
+    const r = ctx.personRatings.get(t.key)?.find((x) => x.personId === p.id);
+    let fit: number;
+    if (r && ((r.rating ?? 0) >= 7 || r.thumb > 0)) {
+      fit = 100;
+      liked = true;
+      likedBy = p.name;
+    } else if (r && ((r.rating != null && r.rating <= 5) || r.thumb < 0)) {
+      fit = 0;
+      disliked.push(p.name);
+    } else {
+      const prof = ctx.personProfiles.get(p.id);
+      const cand: Candidate = { key: t.key, title: t.detail.title, features: t.features, year: t.detail.year, runtime: t.detail.runtime, mediaType: t.detail.mediaType };
+      fit = prof ? scoreCandidate(cand, prof, FIT_WEIGHTS).score : FIT_NEUTRAL;
+    }
+    best = Math.max(best, fit);
+  }
+  const everyone = names(others.map((p) => p.name));
+  const reason = liked
+    ? `${likedBy} liked it`
+    : disliked.length === others.length
+      ? `${names(disliked)} didn’t like it`
+      : best < FIT_NEUTRAL - 3
+        ? `Not ${everyone.includes(' and ') ? 'their' : `${everyone}’s`} kind of film`
+        : best <= FIT_NEUTRAL + 3
+          ? `Nothing says ${everyone} would want it`
+          : `${everyone} might like this one too`;
+  return { fit: best, liked, reason };
+}
+
+/**
+ * Watching alone: your good matches that the rest of the family wouldn't pick, first. Titles one of
+ * them liked are left out; ones that fit their taste sink, ones that don't rise.
+ */
+export function soloOrder(ctx: Ctx, items: ScoredTitle[]): { items: ScoredTitle[]; reasons: Map<string, string> } {
+  const reasons = new Map<string, string>();
+  const ranked: { t: ScoredTitle; v: number }[] = [];
+  for (const t of items) {
+    const f = familyFit(ctx, t);
+    if (!f) {
+      ranked.push({ t, v: t.breakdown.score });
+      continue;
+    }
+    if (f.liked) continue;
+    const d = f.fit - FIT_NEUTRAL;
+    ranked.push({ t, v: t.breakdown.score - (d > 0 ? 0.9 * d : 0.4 * d) });
+    reasons.set(t.key, f.reason);
+  }
+  ranked.sort((a, b) => b.v - a.v);
+  return { items: ranked.map((r) => r.t), reasons };
+}
+
 /** Pick for tonight works through these quality bars in turn, best first. */
 export const PICK_TIERS = [
   { minTmdb: 6, minVotes: 150 },

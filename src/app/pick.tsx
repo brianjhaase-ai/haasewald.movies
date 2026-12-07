@@ -7,7 +7,7 @@ import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { imageUrl } from '@/lib/api/tmdb';
 import { getPeople, getUserTitle, upsertUserTitle } from '@/lib/db/repo';
-import { HOME_MIN_SCORE, PICK_TIERS, diversify, loadCtx, othersSaw, pickRound, profileFor, rememberFeatures, setSeen, sortResults, type ForWhom, type ScoredTitle } from '@/lib/engine';
+import { HOME_MIN_SCORE, PICK_TIERS, diversify, soloOrder, loadCtx, othersSaw, pickRound, profileFor, rememberFeatures, setSeen, sortResults, type ForWhom, type ScoredTitle } from '@/lib/engine';
 import type { MediaType } from '@/lib/types';
 import { Chip, Empty, ErrorBox, Loading, ProviderBadge, PublicRatings, ScoreBadge, openTitle } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
@@ -27,6 +27,10 @@ export default function Pick() {
   const [mt, setMt] = useState<MediaType>('movie');
   const [short, setShort] = useState(false);
   const [who, setWho] = useState<ForWhom>('me');
+  // Watching alone: favour what you'd like and the rest of the family wouldn't.
+  const [soloOn, setSolo] = useState(false);
+  const solo = soloOn && who === 'me';
+  const [soloReasons, setSoloReasons] = useState<Record<string, string>>({});
   const people = useAsync(getPeople, [], ['profile', 'restore']);
   const [index, setIndex] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
@@ -65,7 +69,13 @@ export default function Pick() {
         if (gen !== cur.current.gen) return;
         // Weak matches only once the strong ones have run out (last quality bar, or a second time through).
         const strict = st.tier < PICK_TIERS.length - 1 && !st.allowSkipped;
-        for (const x of diversify(sortResults(r.results), 3)) {
+        let ordered = sortResults(r.results);
+        if (solo) {
+          const so = soloOrder(ctx, ordered);
+          ordered = so.items;
+          setSoloReasons((m) => ({ ...m, ...Object.fromEntries(so.reasons) }));
+        }
+        for (const x of diversify(ordered, 3)) {
           if (strict && x.breakdown.score < HOME_MIN_SCORE) continue;
           const u = ctx.users.get(x.key);
           // Watching together: skip anything one of the others has already seen.
@@ -105,7 +115,7 @@ export default function Pick() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetching data when the filters change
     void loadMore(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mt, short, JSON.stringify(who)]);
+  }, [mt, short, JSON.stringify(who), solo]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetching the next batch
     if (!done && !error && list.length > 0 && index >= list.length - 6) void loadMore();
@@ -254,6 +264,14 @@ export default function Pick() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: S.pad, paddingBottom: 40 }}>
       <WhoChips people={people.data ?? []} value={who} onChange={setWho} style={{ marginBottom: 10 }} />
+      {who === 'me' && (people.data?.length ?? 0) > 0 ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+          <Chip label="Watching alone" icon="headset-outline" selected={solo} onPress={() => { setSolo((v) => !v); setIndex(0); }} />
+          <Text style={[T.small, { flex: 1 }]} numberOfLines={2}>
+            {solo ? `Ones you’d like that ${(people.data ?? []).map((p) => p.name).join(' and ')} wouldn’t pick come first.` : 'Save the ones the family won’t like for when you’re on your own.'}
+          </Text>
+        </View>
+      ) : null}
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         <Chip label="Movies" selected={mt === 'movie'} onPress={() => { setMt('movie'); setIndex(0); }} />
         <Chip label="TV shows" selected={mt === 'tv'} onPress={() => { setMt('tv'); setIndex(0); }} />
@@ -316,6 +334,9 @@ export default function Pick() {
                 <Text style={[T.small, { color: C.textDim }]} numberOfLines={4}>
                   {aiReasons[t.key] ?? t.explanation[0]}
                 </Text>
+                {solo && soloReasons[t.key] ? (
+                  <Text style={[T.small, { color: C.text, marginTop: 6 }]}>🎧 {soloReasons[t.key]}</Text>
+                ) : null}
               </View>
             ) : null}
           </View>

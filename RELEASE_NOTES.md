@@ -1,3 +1,7 @@
+Version 2.0.7: Watching alone
+
+- Pick for tonight has a "Watching alone" switch (shown when only Me is picked under Who's watching). Turned on, films you'd like that the rest of the household wouldn't come first: anything someone in the family rated well is left out, ones that fit their taste move down, and ones they'd dislike move up. Each card says why, e.g. "Not Jamie's kind of film" or "Jamie didn't like it". It works from the family's own ratings in Household.
+
 Version 2.0.6: an actor's other films, with posters
 
 - Tap a face in the Cast row (or someone in the "See all" pop-out) and the pop-out shows that person: a big photo, then posters of what they directed and acted in, most popular first. Ones you've seen are marked "Seen". Tap a poster to open it; "On my services" searches for their titles you can stream; "All cast" goes back to the list.
