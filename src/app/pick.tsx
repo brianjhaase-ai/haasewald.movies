@@ -25,7 +25,10 @@ import { narrowDown, pickAssistMessage, type PickNote } from '@/lib/ai/pickAssis
 export default function Pick() {
   const { width } = useWindowDimensions();
   const [mt, setMt] = useState<MediaType>('movie');
-  const [short, setShort] = useState(false);
+  // Length: at most this many minutes (episodes for TV); null = any length.
+  const [maxMins, setMaxMins] = useState<number | null>(null);
+  const lengths = mt === 'movie' ? [90, 120, 150] : [30, 60];
+  const runtimeMax = maxMins && lengths.includes(maxMins) ? maxMins : undefined;
   const [who, setWho] = useState<ForWhom>('me');
   // Watching alone: favour what you'd like and the rest of the family wouldn't.
   const [soloOn, setSolo] = useState(false);
@@ -65,7 +68,7 @@ export default function Pick() {
       const ctx = await loadCtx();
       const got: ScoredTitle[] = [];
       for (let tries = 0; tries < 8 && got.length < 10; tries++) {
-        const r = await pickRound(profileFor(ctx, who), { mediaType: mt, tier: st.tier, page: st.page, runtimeMax: short && mt === 'movie' ? 120 : undefined });
+        const r = await pickRound(profileFor(ctx, who), { mediaType: mt, tier: st.tier, page: st.page, runtimeMax });
         if (gen !== cur.current.gen) return;
         // Weak matches only once the strong ones have run out (last quality bar, or a second time through).
         const strict = st.tier < PICK_TIERS.length - 1 && !st.allowSkipped;
@@ -110,12 +113,12 @@ export default function Pick() {
     }
   }
 
-  // First batch whenever Movies/TV or "Under 2 hours" changes; more as you near the end.
+  // First batch whenever Movies/TV or the length changes; more as you near the end.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetching data when the filters change
     void loadMore(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mt, short, JSON.stringify(who), solo]);
+  }, [mt, runtimeMax, JSON.stringify(who), solo]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetching the next batch
     if (!done && !error && list.length > 0 && index >= list.length - 6) void loadMore();
@@ -169,7 +172,7 @@ export default function Pick() {
     const ctx = await loadCtx();
     const pool = list.slice(from, from + 25);
     if (pool.length < 2) return null;
-    const msg = pickAssistMessage(notes.current, { short, tv: mt === 'tv', together: who !== 'me' });
+    const msg = pickAssistMessage(notes.current, { maxMins: runtimeMax, tv: mt === 'tv', together: who !== 'me' });
     const r = await narrowDown(pool, profileFor(ctx, who), ctx.settings, msg, auto ? () => {} : setAiBusy, { auto });
     // Movies/TV or who's watching changed meanwhile: the answer is for another list.
     return gen === cur.current.gen ? r : null;
@@ -275,7 +278,13 @@ export default function Pick() {
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         <Chip label="Movies" selected={mt === 'movie'} onPress={() => { setMt('movie'); setIndex(0); }} />
         <Chip label="TV shows" selected={mt === 'tv'} onPress={() => { setMt('tv'); setIndex(0); }} />
-        {mt === 'movie' && <Chip label="Under 2 hours" icon="time-outline" selected={short} onPress={() => { setShort((s) => !s); setIndex(0); }} />}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+        <Ionicons name="time-outline" size={18} color={C.muted} />
+        <Chip label="Any length" selected={!runtimeMax} onPress={() => { setMaxMins(null); setIndex(0); }} />
+        {lengths.map((m) => (
+          <Chip key={m} label={mt === 'tv' ? `Episodes ≤ ${m} min` : m % 60 === 0 ? `Under ${m / 60} hours` : m === 150 ? 'Under 2½ hours' : `Under ${m} min`} selected={runtimeMax === m} onPress={() => { setMaxMins(m); setIndex(0); }} />
+        ))}
       </View>
 
       {loading && !t && <Loading label="Finding your best matches…" />}
@@ -294,7 +303,7 @@ export default function Pick() {
         <Empty
           icon="checkmark-done-outline"
           title="That’s everything"
-          body="You’ve gone through every match on your services. Try TV shows, turn off “Under 2 hours”, or add more services in Settings."
+          body="You’ve gone through every match on your services. Try TV shows, pick a longer length, or add more services in Settings."
           action={<Chip label="Start over" icon="refresh" onPress={() => void loadMore(true)} />}
         />
       )}

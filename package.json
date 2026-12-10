@@ -1,6 +1,6 @@
 {
   "name": "haasewald-movies",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "main": "expo-router/entry",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

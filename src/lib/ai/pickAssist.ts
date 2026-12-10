@@ -18,14 +18,14 @@ export interface PickNote {
 export const ASSIST_PICKS = 3;
 
 /** The request sent to the AI: what tonight's choices so far say, in plain words. */
-export function pickAssistMessage(notes: PickNote[], opts: { short: boolean; tv: boolean; together: boolean }): string {
+export function pickAssistMessage(notes: PickNote[], opts: { maxMins?: number | null; tv: boolean; together: boolean }): string {
   const line = (n: PickNote) =>
     `${n.title}${n.genres.length ? ` (${n.genres.slice(0, 3).join('/')})` : ''}${n.reasons?.length ? `: ${n.reasons.map((r) => NOT_FOR_ME_LABEL[r] ?? r).join(', ')}` : ''}`;
   const passed = notes.filter((n) => n.action === 'passed').slice(-8).map(line);
   const no = notes.filter((n) => n.action === 'not-for-me').slice(-6).map(line);
   const saved = notes.filter((n) => n.action === 'saved').slice(-4).map(line);
   return [
-    `Choose the ${ASSIST_PICKS} ${opts.tv ? 'TV shows' : 'movies'} they are most likely to start watching tonight${opts.together ? ', watching together with others' : ''}${opts.short && !opts.tv ? ', under 2 hours' : ''}.`,
+    `Choose the ${ASSIST_PICKS} ${opts.tv ? 'TV shows' : 'movies'} they are most likely to start watching tonight${opts.together ? ', watching together with others' : ''}${opts.maxMins ? (opts.tv ? `, episodes under ${opts.maxMins} minutes` : `, under ${opts.maxMins} minutes`) : ''}.`,
     passed.length ? `Tonight they skipped: ${passed.join('; ')}.` : '',
     no.length ? `They said "not for me" to: ${no.join('; ')}.` : '',
     saved.length ? `They saved for later (liked the look of): ${saved.join('; ')}.` : '',

@@ -15,17 +15,17 @@ describe('AI help with tonight’s pick', () => {
         { title: 'Notting Hill', genres: ['Romance'], action: 'passed' },
         { title: 'Heat', genres: ['Crime'], action: 'saved' },
       ],
-      { short: true, tv: false, together: false },
+      { maxMins: 120, tv: false, together: false },
     );
     expect(msg).toContain('3 movies');
-    expect(msg).toContain('under 2 hours');
+    expect(msg).toContain('under 120 minutes');
     expect(msg).toContain('Frozen (Animation/Family): Made for kids, Animated');
     expect(msg).toContain('Tonight they skipped: Notting Hill (Romance)');
     expect(msg).toContain('Heat');
   });
 
   it('works with nothing skipped yet', () => {
-    expect(pickAssistMessage([], { short: false, tv: true, together: true })).toMatch(/^Choose the 3 TV shows .* together/);
+    expect(pickAssistMessage([], { tv: true, together: true })).toMatch(/^Choose the 3 TV shows .* together/);
   });
 
   it('gives the AI the never-show list and the ratings you lean to', () => {

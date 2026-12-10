@@ -1,3 +1,8 @@
+Version 2.0.8: choose the length
+
+- Pick for tonight: the "Under 2 hours" switch is now a row of length choices: Any length, Under 90 min, Under 2 hours, Under 2½ hours (for TV shows: episodes up to 30 or 60 minutes).
+- Search › Filters › Runtime has quick buttons too: Under 90 min, Under 2 hours, Under 2½ hours and Epic (2½ hours+), next to the exact minute settings.
+
 Version 2.0.7: Watching alone
 
 - Pick for tonight has a "Watching alone" switch (shown when only Me is picked under Who's watching). Turned on, films you'd like that the rest of the household wouldn't come first: anything someone in the family rated well is left out, ones that fit their taste move down, and ones they'd dislike move up. Each card says why, e.g. "Not Jamie's kind of film" or "Jamie didn't like it". It works from the family's own ratings in Household.

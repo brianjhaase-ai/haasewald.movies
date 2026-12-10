@@ -194,6 +194,19 @@ export function FilterSheet({
           <Row label="At least">
             <Stepper value={c.runtimeMin} onChange={(v) => set({ runtimeMin: v })} min={20} max={200} step={10} />
           </Row>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {(c.mediaType === 'tv'
+              ? [[undefined, 30, 'Episodes ≤ 30 min'], [undefined, 60, 'Episodes ≤ 60 min']]
+              : [[undefined, 90, 'Under 90 min'], [undefined, 120, 'Under 2 hours'], [undefined, 150, 'Under 2½ hours'], [150, undefined, 'Epic (2½ hours+)']]
+            ).map(([lo, hi, label]) => (
+              <Chip
+                key={String(label)}
+                label={String(label)}
+                selected={c.runtimeMin === lo && c.runtimeMax === hi}
+                onPress={() => set(c.runtimeMin === lo && c.runtimeMax === hi ? { runtimeMin: undefined, runtimeMax: undefined } : { runtimeMin: lo as number | undefined, runtimeMax: hi as number | undefined })}
+              />
+            ))}
+          </View>
 
           <SectionTitle>Where to watch</SectionTitle>
           <ToggleRow label="Ignore streaming availability" help="Search the whole catalog" value={!!c.anyAvailability} onChange={(v) => set({ anyAvailability: v })} />
