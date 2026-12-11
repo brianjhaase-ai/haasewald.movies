@@ -27,6 +27,7 @@ const LANGS = [
 ];
 const COUNTRIES = [['US', 'USA'], ['GB', 'UK'], ['CA', 'Canada'], ['AU', 'Australia'], ['FR', 'France'], ['DE', 'Germany'], ['KR', 'S. Korea'], ['JP', 'Japan'], ['ES', 'Spain'], ['IE', 'Ireland']];
 const MOVIE_CERTS = ['G', 'PG', 'PG-13', 'R', 'NC-17'];
+const DECADES = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020];
 const THIS_YEAR = new Date().getFullYear();
 
 export function FilterSheet({
@@ -159,18 +160,33 @@ export function FilterSheet({
           </View>
 
           <SectionTitle>Release years</SectionTitle>
+          <Text style={[T.small, { marginBottom: 8 }]}>Tap a year to type it, or hold − / + to move fast.</Text>
           <Row label="From">
-            <Stepper value={c.yearFrom} onChange={(v) => set({ yearFrom: v })} min={1920} max={THIS_YEAR} step={1} />
+            <Stepper value={c.yearFrom} onChange={(v) => set({ yearFrom: v, decades: undefined, recentDays: undefined })} min={1920} max={THIS_YEAR} step={1} typeable placeholder="e.g. 1985" />
           </Row>
           <Row label="To">
-            <Stepper value={c.yearTo} onChange={(v) => set({ yearTo: v })} min={1920} max={THIS_YEAR + 1} step={1} />
+            <Stepper value={c.yearTo} onChange={(v) => set({ yearTo: v, decades: undefined, recentDays: undefined })} min={1920} max={THIS_YEAR + 1} step={1} typeable placeholder="e.g. 1999" />
           </Row>
-          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-            {[[2020, undefined], [2010, undefined], [2000, 2009], [1990, 1999], [1970, 1989]].map(([a, b]) => (
-              <Chip key={`${a}`} label={b ? `${a}–${b}` : `${a}+`} selected={c.yearFrom === a && c.yearTo === b} onPress={() => set({ yearFrom: a, yearTo: b })} />
-            ))}
-            <Chip label="Last 30 days" selected={c.recentDays === 30} onPress={() => set({ recentDays: c.recentDays === 30 ? undefined : 30 })} />
-            <Chip label="Last 90 days" selected={c.recentDays === 90} onPress={() => set({ recentDays: c.recentDays === 90 ? undefined : 90 })} />
+          <Text style={[T.small, { marginTop: 6, marginBottom: 6 }]}>Or pick decades (tap as many as you like):</Text>
+          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+            {DECADES.map((d) => {
+              const on = !!c.decades?.includes(d);
+              return (
+                <Chip
+                  key={d}
+                  label={`${d}s`}
+                  selected={on}
+                  onPress={() => {
+                    const next = on ? (c.decades ?? []).filter((x) => x !== d) : [...(c.decades ?? []), d].sort();
+                    set({ decades: next.length ? next : undefined, yearFrom: undefined, yearTo: undefined, recentDays: undefined });
+                  }}
+                />
+              );
+            })}
+          </View>
+          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+            <Chip label="Last 30 days" selected={c.recentDays === 30} onPress={() => set({ recentDays: c.recentDays === 30 ? undefined : 30, decades: undefined })} />
+            <Chip label="Last 90 days" selected={c.recentDays === 90} onPress={() => set({ recentDays: c.recentDays === 90 ? undefined : 90, decades: undefined })} />
           </View>
 
           <SectionTitle>Ratings</SectionTitle>

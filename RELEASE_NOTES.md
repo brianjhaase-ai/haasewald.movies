@@ -1,3 +1,8 @@
+Version 2.0.9: easier years, several decades at once
+
+- Search › Filters › Release years: tap the year to type it (e.g. 1985). Holding − or + keeps going and speeds up, on every − / + setting in Filters.
+- Decades are buttons you can combine: tap 1980s and 1990s and both stay on (1950s to 2020s). Picking decades replaces From/To, and typing a year replaces the decades.
+
 Version 2.0.8: choose the length
 
 - Pick for tonight: the "Under 2 hours" switch is now a row of length choices: Any length, Under 90 min, Under 2 hours, Under 2½ hours (for TV shows: episodes up to 30 or 60 minutes).

@@ -424,24 +424,98 @@ export function Input(props: TextInputProps) {
   return <TextInput placeholderTextColor={C.muted} {...props} style={[styles.input, props.style]} />;
 }
 
-export function Stepper({ value, onChange, min, max, step = 1, format }: { value: number | undefined; onChange: (v: number | undefined) => void; min: number; max: number; step?: number; format?: (v: number) => string }) {
+/**
+ * − value +. Hold − or + to keep going (faster the longer you hold). With `typeable`, tap the
+ * value to type a number instead.
+ */
+export function Stepper({
+  value,
+  onChange,
+  min,
+  max,
+  step = 1,
+  format,
+  typeable,
+  placeholder,
+}: {
+  value: number | undefined;
+  onChange: (v: number | undefined) => void;
+  min: number;
+  max: number;
+  step?: number;
+  format?: (v: number) => string;
+  typeable?: boolean;
+  placeholder?: string;
+}) {
   const show = value === undefined ? 'Any' : format ? format(value) : String(value);
-  const dec = () => {
-    if (value === undefined) return;
-    const n = +(value - step).toFixed(2);
-    onChange(n < min ? undefined : n);
+  // The latest value, for the repeat timer (which outlives renders).
+  const cur = React.useRef(value);
+  React.useEffect(() => {
+    cur.current = value;
+  }, [value]);
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [typing, setTyping] = React.useState<string | null>(null);
+  const move = (dir: -1 | 1, times = 1) => {
+    const v = cur.current;
+    let n: number | undefined;
+    if (dir < 0) {
+      if (v === undefined) return;
+      n = +(v - step * times).toFixed(2);
+      if (n < min) n = undefined;
+    } else {
+      n = v === undefined ? (typeable ? max : min) : Math.min(max, +(v + step * times).toFixed(2));
+    }
+    cur.current = n;
+    onChange(n);
   };
-  const inc = () => {
-    const n = value === undefined ? min : +(value + step).toFixed(2);
-    onChange(Math.min(max, n));
+  const stop = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  // Holding: after a short pause it repeats, then moves 5 steps at a time, then 10.
+  const hold = (dir: -1 | 1) => {
+    stop();
+    let count = 0;
+    const tick = () => {
+      count++;
+      move(dir, count > 25 ? 10 : count > 10 ? 5 : 1);
+      timer.current = setTimeout(tick, 90);
+    };
+    timer.current = setTimeout(tick, 350);
+  };
+  React.useEffect(() => stop, []);
+  const commit = () => {
+    const n = Number((typing ?? '').trim());
+    setTyping(null);
+    if (!(typing ?? '').trim()) return onChange(undefined);
+    if (Number.isFinite(n)) onChange(Math.max(min, Math.min(max, Math.round(n / step) * step)));
   };
   return (
     <View style={styles.stepper}>
-      <Pressable onPress={dec} hitSlop={8} style={styles.stepBtn}>
+      <Pressable onPress={() => move(-1)} onLongPress={() => hold(-1)} delayLongPress={300} onPressOut={stop} hitSlop={8} style={styles.stepBtn} accessibilityRole="button" accessibilityLabel="Less">
         <Ionicons name="remove" size={18} color={C.text} />
       </Pressable>
-      <Text style={{ color: C.text, minWidth: 64, textAlign: 'center', fontWeight: '600' }}>{show}</Text>
-      <Pressable onPress={inc} hitSlop={8} style={styles.stepBtn}>
+      {typing !== null ? (
+        <TextInput
+          value={typing}
+          onChangeText={(t) => setTyping(t.replace(/[^0-9.]/g, ''))}
+          onSubmitEditing={commit}
+          onBlur={commit}
+          autoFocus
+          keyboardType="number-pad"
+          returnKeyType="done"
+          maxLength={6}
+          placeholder={placeholder}
+          placeholderTextColor={C.muted}
+          selectTextOnFocus
+          style={{ color: C.text, minWidth: 64, textAlign: 'center', fontWeight: '600', paddingVertical: 4 }}
+        />
+      ) : (
+        <Pressable disabled={!typeable} onPress={() => setTyping(value === undefined ? '' : String(value))} accessibilityRole={typeable ? 'button' : undefined} accessibilityLabel={typeable ? `${show}. Tap to type` : undefined}>
+          <Text style={{ color: C.text, minWidth: 64, textAlign: 'center', fontWeight: '600', textDecorationLine: typeable ? 'underline' : 'none' }}>{show}</Text>
+        </Pressable>
+      )}
+      <Pressable onPress={() => move(1)} onLongPress={() => hold(1)} delayLongPress={300} onPressOut={stop} hitSlop={8} style={styles.stepBtn} accessibilityRole="button" accessibilityLabel="More">
         <Ionicons name="add" size={18} color={C.text} />
       </Pressable>
     </View>

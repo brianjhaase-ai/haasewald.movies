@@ -1,4 +1,4 @@
-import { monetizationFor, toDiscoverParams } from '../search/criteria';
+import { describeCriteria, monetizationFor, toDiscoverParams } from '../search/criteria';
 import { parseIntent } from '../search/intent';
 import { parseOmdb } from '../api/omdb';
 import { normalizeDetail } from '../api/tmdb';
@@ -89,6 +89,13 @@ describe('discover params', () => {
     const p = toDiscoverParams({ mediaType: 'movie', keywordIds: [1, 2], excludeKeywordIds: [3, 4] }, 'movie', { region: 'US', providerIds: [], monetization: [], page: 1, now: NOW });
     expect(p.with_keywords).toBe('1|2');
     expect(p.without_keywords).toBe('3,4');
+  });
+  test('decades: asks for the whole span, and says which decades', () => {
+    const c = { mediaType: 'movie' as const, decades: [1980, 1990] };
+    const p = toDiscoverParams(c, 'movie', { region: 'US', providerIds: [], monetization: [], page: 1, now: NOW });
+    expect(p['primary_release_date.gte']).toBe('1980-01-01');
+    expect(p['primary_release_date.lte']).toBe('1999-12-31');
+    expect(describeCriteria({ ...c, decades: [1990, 1980] }, () => '')).toContain('1980s, 1990s');
   });
   test('monetization mapping', () => {
     expect(monetizationFor(['included']).sort()).toEqual(['ads', 'flatrate', 'free']);

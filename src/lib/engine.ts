@@ -399,6 +399,7 @@ export function matchesCriteria(t: ScoredTitle, c: SearchCriteria, ctx: Ctx, all
   if (c.excludeGenreIds?.some((g) => gids.has(g))) return false;
   if (c.yearFrom && (!d.year || d.year < c.yearFrom)) return false;
   if (c.yearTo && (!d.year || d.year > c.yearTo)) return false;
+  if (c.decades?.length && (!d.year || !c.decades.includes(Math.floor(d.year / 10) * 10))) return false;
   if (c.runtimeMax && d.runtime && d.runtime > c.runtimeMax) return false;
   if (c.runtimeMin && d.runtime && d.runtime < c.runtimeMin) return false;
   if (c.minTmdb && (d.tmdbRating ?? 0) < c.minTmdb) return false;

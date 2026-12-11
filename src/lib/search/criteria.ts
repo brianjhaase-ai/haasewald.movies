@@ -17,6 +17,8 @@ export interface SearchCriteria {
   keywordNames?: string[]; // display only
   yearFrom?: number;
   yearTo?: number;
+  /** Any of these decades (1980 = the 1980s); used instead of From/To. */
+  decades?: number[];
   minImdb?: number;
   minTmdb?: number;
   minVotes?: number;
@@ -75,10 +77,15 @@ export function toDiscoverParams(
   const now = opts.now ?? new Date();
   if (c.yearFrom) p[dateFrom] = `${c.yearFrom}-01-01`;
   if (c.yearTo) p[dateTo] = `${c.yearTo}-12-31`;
+  // Decades: ask for the span from the first to the last; titles in a gap between are dropped later.
+  if (c.decades?.length) {
+    p[dateFrom] = `${Math.min(...c.decades)}-01-01`;
+    p[dateTo] = `${Math.max(...c.decades) + 9}-12-31`;
+  }
   if (c.recentDays) {
     p[dateFrom] = isoDate(new Date(now.getTime() - c.recentDays * 86400_000));
     p[dateTo] = isoDate(now);
-  } else if (!c.yearTo) {
+  } else if (!c.yearTo && !c.decades?.length) {
     // Avoid unreleased titles: nothing can stream before release.
     p[dateTo] = isoDate(now);
   }
@@ -141,7 +148,8 @@ export function describeCriteria(c: SearchCriteria, genreName: (id: number) => s
   if (c.genreIds?.length) parts.push(c.genreIds.map(genreName).join(c.genreMode === 'any' ? ' or ' : ' + '));
   if (c.excludeGenreIds?.length) parts.push(`no ${c.excludeGenreIds.map(genreName).join('/')}`);
   if (c.keywordNames?.length) parts.push(c.keywordNames.join(', '));
-  if (c.yearFrom || c.yearTo) parts.push(`${c.yearFrom ?? '…'}–${c.yearTo ?? 'now'}`);
+  if (c.decades?.length) parts.push([...c.decades].sort().map((d) => `${d}s`).join(', '));
+  else if (c.yearFrom || c.yearTo) parts.push(`${c.yearFrom ?? '…'}–${c.yearTo ?? 'now'}`);
   if (c.minImdb) parts.push(`IMDb ${c.minImdb}+`);
   if (c.minTmdb) parts.push(`TMDB ${c.minTmdb}+`);
   if (c.runtimeMax) parts.push(`≤ ${c.runtimeMax} min`);
