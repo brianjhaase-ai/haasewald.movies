@@ -1,3 +1,7 @@
+Version 2.1.2: cleaner watchlist answers
+
+- Ask's watchlist answers no longer show the AI's out-of-date caveats ("cannot read your watch lists"), and a name like "Jamie" in a watchlist request is used to rank for that person, not to look up titles whose notes mention them. "Searched:" now says your shared watchlist. Genres you ask to leave out are respected.
+
 Version 2.1.1: Ask understands the watchlist
 
 - Ask "find me a movie that's on both mine and Jamie's watchlist" (or "from our watchlist") now looks only at the shared watchlist, ranks it for both of your tastes and leaves out what either of you has seen. Before, Ask had no idea the watchlist existed and said it had no access. Genres, length and years in the request still narrow it down.

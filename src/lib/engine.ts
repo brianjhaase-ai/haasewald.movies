@@ -840,6 +840,10 @@ export async function watchlistCandidates(intent: Intent, together: boolean): Pr
       return intent.genreMode === 'any' ? want.some((g) => have.includes(g)) : want.every((g) => have.includes(g));
     });
   }
+  if (intent.excludeGenres.length) {
+    const no = intent.excludeGenres.map((g) => g.toLowerCase());
+    items = items.filter((t) => !t.detail.genres.some((g) => no.includes(g.name.toLowerCase())));
+  }
   if (intent.runtimeMax) items = items.filter((t) => !t.detail.runtime || t.detail.runtime <= intent.runtimeMax!);
   if (intent.runtimeMin) items = items.filter((t) => !t.detail.runtime || t.detail.runtime >= intent.runtimeMin!);
   if (intent.yearFrom) items = items.filter((t) => !t.detail.year || t.detail.year >= intent.yearFrom!);

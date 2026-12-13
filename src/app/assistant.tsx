@@ -130,7 +130,9 @@ export default function Assistant() {
       intent = withExplicit(intent, text);
       // "A movie Casey would like": titles whose private notes mention Casey come first, and the
       // search looks for more like them. The name is a note, not an actor to look up.
-      const fromNotes = matchNotes(text, ctx.users.values());
+      // A watchlist request names people ("Jamie") to rank for, not to look up in notes.
+      const onWatchlist = wantsWatchlist(text);
+      const fromNotes = onWatchlist ? { words: [] as string[], titles: [] as ReturnType<typeof matchNotes>['titles'] } : matchNotes(text, ctx.users.values());
       if (fromNotes.words.length) {
         const re = new RegExp(`\\b(${fromNotes.words.join('|')})\\b`, 'i');
         intent = { ...intent, people: intent.people.filter((p) => !re.test(p)) };
@@ -142,7 +144,6 @@ export default function Assistant() {
         : [];
       setBusy('Searching your services and checking availability…');
       // "On both our watchlists": the household shares one list, so search what is on it instead of the whole catalogue.
-      const onWatchlist = wantsWatchlist(text);
       const together = onWatchlist && (intent.broadAppeal || /\b(both|we|us|our|together)\b/i.test(text) || ctx.people.some((p) => new RegExp(`\\b${p.name.replace(/[^\w]/g, '')}\\b`, 'i').test(text)));
       if (onWatchlist) intent = { ...intent, people: intent.people.filter((p) => !ctx.people.some((x) => x.name.toLowerCase() === p.toLowerCase())) };
       const wl = onWatchlist ? await watchlistCandidates(intent, together) : null;
@@ -158,9 +159,10 @@ export default function Assistant() {
               : `Nothing on your ${wl.total}-title shared watchlist fits that. Try loosening the request.`,
         );
       }
-      notes.push(...n2, ...intent.notes.filter((x) => !n2.includes(x)));
+      // In watchlist mode the AI's caveats ("cannot read the watch lists") are out of date: the list is searched directly.
+      notes.push(...n2, ...(onWatchlist ? [] : intent.notes.filter((x) => !n2.includes(x))));
       const genreList = [...(await tmdb.genres('movie').catch(() => [])), ...(await tmdb.genres('tv').catch(() => []))];
-      const criteriaText = describeCriteria(criteria, (id) => genreList.find((g) => g.id === id)?.name ?? `#${id}`);
+      const criteriaText = onWatchlist ? 'your shared watchlist' : describeCriteria(criteria, (id) => genreList.find((g) => g.id === id)?.name ?? `#${id}`);
 
       let intro = '';
       let picks: PickSnapshot[] = [];
