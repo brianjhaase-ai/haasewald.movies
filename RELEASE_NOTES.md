@@ -1,3 +1,8 @@
+Version 2.1.4: Ask knows the whole family
+
+- "Something Casey, Jamie and I would like that none of us have seen": Ask now ranks for everyone named (or for the whole household with "we", "us", "all of us", "none of us") and leaves out anything any of you has seen or rated. Before, it only did this for two people.
+- The wrong warnings ("the app cannot read their watch histories", "no profile in the app", "broadAppeal") are gone: Claude is told the app handles all of that, and any such caveat it still writes is hidden.
+
 Version 2.1.3: names can be misspelled
 
 - Ask recognises a family member even when the name is typed a little differently (Jamie for Jaime, a swapped or missing letter), so "something Jamie would like" or "on mine and Jamie's watchlist" connects to the right person.

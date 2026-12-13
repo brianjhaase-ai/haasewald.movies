@@ -131,9 +131,9 @@ Field rules:
 - minImdb only if the user mentions IMDb; minRating for generic "highly rated" (use 7).
 - similarTo: titles the user named. similarToTopRated: N if they ask for things like their top N rated.
 - includeWatched only if they ask for rewatches or already-seen titles.
-- broadAppeal true when the pick must suit someone else too (partner, family) — the app has no profile for that person.
+- broadAppeal true when the pick must suit someone else too (partner, family). The app knows each household member's taste and what they have seen.
 - count: how many results they want (default 10, "a movie" = 5).
-- notes: brief plain-language caveats for parts of the request that can't be expressed by these fields.
+- notes: brief plain-language caveats ONLY for parts of the request these fields cannot express (e.g. an age rating). The app itself already handles household members, their taste, and leaving out titles anyone has seen or rated: never write notes about watch histories, watchlists, profiles or what the app can or cannot read, and never mention field names.
 - language: ISO 639-1 original language if requested, else null.
 Use the previous interpreted request (if given) when the new message is a refinement like "newer ones" or "no, less violent".`;
 

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { interpret, selectAndExplain } from '@/lib/ai/assistant';
 import { PHONE_MAX_PICKS, isPolicyRefusal, phoneAiReady, phoneAiStatus, phoneInterpret, phoneSelect } from '@/lib/ai/phone';
 import { addAssistantMessage, clearAssistantMessages, getAssistantMessages } from '@/lib/db/repo';
-import { candidatesForIntent, enrich, intentToCriteria, loadCtx, watchlistCandidates, type ScoredTitle } from '@/lib/engine';
+import { candidatesForIntent, enrich, intentToCriteria, loadCtx, watchlistCandidates, type ForWhom, type ScoredTitle } from '@/lib/engine';
 import { matchNotes } from '@/lib/search/noteMatch';
 import { describeCriteria } from '@/lib/search/criteria';
 import { mentionsName, parseIntent, sameName, wantsWatchlist, withExplicit, type Intent } from '@/lib/search/intent';
@@ -144,12 +144,15 @@ export default function Assistant() {
         : [];
       setBusy('Searching your services and checking availability…');
       // "On both our watchlists": the household shares one list, so search what is on it instead of the whole catalogue.
-      const together = onWatchlist && (intent.broadAppeal || /\b(both|we|us|our|together)\b/i.test(text) || ctx.people.some((p) => mentionsName(text, p.name)));
+      // Who is this for? Family members named in the request ("Jamie, Casey and I"), or everyone for "all of us / none of us / we".
+      const named = ctx.people.filter((p) => mentionsName(text, p.name)).map((p) => p.id);
+      const everyone = /\b(everyone|everybody|all of us|none of us|the family|we|us|our)\b/i.test(text);
+      const group: ForWhom | null = named.length ? { me: true, ids: named } : everyone && ctx.people.length ? { me: true, ids: ctx.people.map((p) => p.id) } : intent.broadAppeal && ctx.people.length ? 'both' : null;
       if (onWatchlist) intent = { ...intent, people: intent.people.filter((p) => !ctx.people.some((x) => sameName(x.name, p))) };
-      const wl = onWatchlist ? await watchlistCandidates(intent, together) : null;
+      const wl = onWatchlist ? await watchlistCandidates(intent, group) : null;
       const { results, notes: n2, criteria } = wl
         ? { results: wl.results, notes: wl.notes, criteria: (await intentToCriteria(intent, intent.mediaType === 'tv' ? 'tv' : 'movie')).criteria }
-        : await candidatesForIntent(intent);
+        : await candidatesForIntent(intent, group);
       if (wl) {
         notes.push(
           !wl.total
@@ -160,7 +163,9 @@ export default function Assistant() {
         );
       }
       // In watchlist mode the AI's caveats ("cannot read the watch lists") are out of date: the list is searched directly.
-      notes.push(...n2, ...(onWatchlist ? [] : intent.notes.filter((x) => !n2.includes(x))));
+      // Drop AI caveats about the app itself ("cannot read watch histories", "no profile", internal field names): the app does handle those.
+      const staleNote = /cannot read|can't read|no profile|broadAppeal|watch histor|watch ?lists?\b/i;
+      notes.push(...n2, ...(onWatchlist ? [] : intent.notes.filter((x) => !n2.includes(x) && !staleNote.test(x))));
       const genreList = [...(await tmdb.genres('movie').catch(() => [])), ...(await tmdb.genres('tv').catch(() => []))];
       const criteriaText = onWatchlist ? 'your shared watchlist' : describeCriteria(criteria, (id) => genreList.find((g) => g.id === id)?.name ?? `#${id}`);
 

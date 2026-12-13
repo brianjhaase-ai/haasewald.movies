@@ -791,11 +791,12 @@ export async function intentToCriteria(intent: Intent, mediaType: MediaType): Pr
  * Gather real candidates for an intent: discover search plus (if similar-to) recommendations.
  * Relaxes filters step by step if nothing matches, and says so.
  */
-export async function candidatesForIntent(intent: Intent): Promise<{ results: ScoredTitle[]; notes: string[]; criteria: SearchCriteria }> {
+export async function candidatesForIntent(intent: Intent, group: ForWhom | null = null): Promise<{ results: ScoredTitle[]; notes: string[]; criteria: SearchCriteria }> {
   const ctx = await loadCtx();
   const types: MediaType[] = intent.mediaType === 'both' ? ['movie', 'tv'] : [intent.mediaType];
   // "Something my wife and I would both enjoy": use both tastes when a household member exists.
-  const base = intent.broadAppeal && ctx.people.length ? profileFor(ctx, 'both') : ctx.profile;
+  const who: ForWhom = group ?? (intent.broadAppeal && ctx.people.length ? 'both' : 'me');
+  const base = profileFor(ctx, who);
   const profile = profileWithIntent(base, intent);
   const weights: ScoreWeights = intent.broadAppeal
     ? { ...ctx.settings.weights, quality: ctx.settings.weights.quality + 0.15, popularity: ctx.settings.weights.popularity + 0.1 }
@@ -815,7 +816,9 @@ export async function candidatesForIntent(intent: Intent): Promise<{ results: Sc
     }
     all.push(...r.results);
   }
-  const unique = new Map(all.map((t) => [t.key, t]));
+  // "None of us have seen": leave out what anyone in the group has seen or rated.
+  const fresh = intent.includeWatched ? all : all.filter((t) => !othersSaw(ctx, who, t.key));
+  const unique = new Map(fresh.map((t) => [t.key, t]));
   return { results: sortResults([...unique.values()], 'personal'), notes: Array.from(new Set(notes)), criteria: firstCriteria! };
 }
 
@@ -824,12 +827,12 @@ export async function candidatesForIntent(intent: Intent): Promise<{ results: Sc
  * what is on it (filtered by the request), ranked for everyone in the household when the
  * request is for more than one person.
  */
-export async function watchlistCandidates(intent: Intent, together: boolean): Promise<{ results: ScoredTitle[]; notes: string[]; total: number }> {
+export async function watchlistCandidates(intent: Intent, group: ForWhom | null): Promise<{ results: ScoredTitle[]; notes: string[]; total: number }> {
   const ctx = await loadCtx();
   const notes: string[] = [];
   const all = [...ctx.users.values()].filter((u) => u.watchlist);
   const wl = all.filter((u) => intent.mediaType === 'both' || u.mediaType === intent.mediaType);
-  const who: ForWhom = together && ctx.people.length ? 'both' : 'me';
+  const who: ForWhom = group ?? 'me';
   const profile = profileWithIntent(profileFor(ctx, who), intent);
   let items = await enrich(wl.map((u) => ({ mediaType: u.mediaType, id: u.id, title: u.title, posterPath: u.posterPath, year: u.year, genreIds: [] })), ctx, { profile });
   const total = items.length;
@@ -849,7 +852,7 @@ export async function watchlistCandidates(intent: Intent, together: boolean): Pr
   if (intent.yearFrom) items = items.filter((t) => !t.detail.year || t.detail.year >= intent.yearFrom!);
   if (intent.yearTo) items = items.filter((t) => !t.detail.year || t.detail.year <= intent.yearTo!);
   if (!intent.includeWatched) items = items.filter((t) => !isSeen(t.user) && !(who !== 'me' && othersSaw(ctx, who, t.key)));
-  if (who === 'both') notes.push('Ranked for both of your tastes, leaving out what either of you has seen.');
+  if (whoIs(ctx, who).ids.length) notes.push(`Ranked for ${whoLabel(ctx, who)}, leaving out what any of you has seen.`);
   return { results: sortResults(items, 'personal'), notes, total };
 }
 
