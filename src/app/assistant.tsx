@@ -10,7 +10,7 @@ import { addAssistantMessage, clearAssistantMessages, getAssistantMessages } fro
 import { candidatesForIntent, enrich, intentToCriteria, loadCtx, watchlistCandidates, type ScoredTitle } from '@/lib/engine';
 import { matchNotes } from '@/lib/search/noteMatch';
 import { describeCriteria } from '@/lib/search/criteria';
-import { parseIntent, wantsWatchlist, withExplicit, type Intent } from '@/lib/search/intent';
+import { mentionsName, parseIntent, sameName, wantsWatchlist, withExplicit, type Intent } from '@/lib/search/intent';
 import { claudeKey } from '@/lib/ai/which';
 import { tmdb } from '@/lib/services';
 import type { AvailabilityClass, MediaType } from '@/lib/types';
@@ -144,8 +144,8 @@ export default function Assistant() {
         : [];
       setBusy('Searching your services and checking availability…');
       // "On both our watchlists": the household shares one list, so search what is on it instead of the whole catalogue.
-      const together = onWatchlist && (intent.broadAppeal || /\b(both|we|us|our|together)\b/i.test(text) || ctx.people.some((p) => new RegExp(`\\b${p.name.replace(/[^\w]/g, '')}\\b`, 'i').test(text)));
-      if (onWatchlist) intent = { ...intent, people: intent.people.filter((p) => !ctx.people.some((x) => x.name.toLowerCase() === p.toLowerCase())) };
+      const together = onWatchlist && (intent.broadAppeal || /\b(both|we|us|our|together)\b/i.test(text) || ctx.people.some((p) => mentionsName(text, p.name)));
+      if (onWatchlist) intent = { ...intent, people: intent.people.filter((p) => !ctx.people.some((x) => sameName(x.name, p))) };
       const wl = onWatchlist ? await watchlistCandidates(intent, together) : null;
       const { results, notes: n2, criteria } = wl
         ? { results: wl.results, notes: wl.notes, criteria: (await intentToCriteria(intent, intent.mediaType === 'tv' ? 'tv' : 'movie')).criteria }

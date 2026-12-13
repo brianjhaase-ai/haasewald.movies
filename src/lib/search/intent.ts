@@ -101,6 +101,28 @@ export function withExplicit(intent: Intent, input: string): Intent {
   return out;
 }
 
+/** True when two names are the same person typed slightly differently (Jamie / Jaime / Jamy): one letter added, dropped, changed or two swapped. */
+export function sameName(a: string, b: string): boolean {
+  const x = a.toLowerCase().replace(/[^a-z]/g, '');
+  const y = b.toLowerCase().replace(/[^a-z]/g, '');
+  if (!x || !y) return false;
+  if (x === y) return true;
+  if (x.length < 4 || y.length < 4 || Math.abs(x.length - y.length) > 1) return false;
+  if (x.length === y.length) {
+    const d = [...x].map((c, i) => (c === y[i] ? -1 : i)).filter((i) => i >= 0);
+    if (d.length === 1) return true;
+    return d.length === 2 && d[1] === d[0]! + 1 && x[d[0]!] === y[d[1]!] && x[d[1]!] === y[d[0]!];
+  }
+  const [s, l] = x.length < y.length ? [x, y] : [y, x];
+  for (let i = 0; i < l.length; i++) if (l.slice(0, i) + l.slice(i + 1) === s) return true;
+  return false;
+}
+
+/** Does the text mention this person, allowing for a small misspelling? */
+export function mentionsName(text: string, name: string): boolean {
+  return text.split(/[^A-Za-z]+/).some((w) => sameName(w.replace(/(?:'s|’s)$/i, ''), name));
+}
+
 /** "from our watchlist", "on my list", "something we saved": the request is about titles already on the (shared) watchlist. */
 export function wantsWatchlist(input: string): boolean {
   return /\bwatch[- ]?list\b|\b(?:on|from|in) (?:my|our|the|both|each of our)(?: \w+)? (?:list|lists)\b|\b(?:we|i|you) (?:both )?(?:saved|added|bookmarked)\b/i.test(input);

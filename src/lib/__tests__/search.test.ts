@@ -1,5 +1,5 @@
 import { describeCriteria, monetizationFor, toDiscoverParams } from '../search/criteria';
-import { parseIntent, wantsWatchlist, withExplicit } from '../search/intent';
+import { mentionsName, parseIntent, sameName, wantsWatchlist, withExplicit } from '../search/intent';
 import { parseOmdb } from '../api/omdb';
 import { normalizeDetail } from '../api/tmdb';
 import { validatePicks } from '../ai/assistant';
@@ -253,4 +253,11 @@ test('wantsWatchlist spots requests about the shared watchlist', () => {
   expect(wantsWatchlist('something from our watchlist tonight')).toBe(true);
   expect(wantsWatchlist('a movie on my list')).toBe(true);
   expect(wantsWatchlist('a gritty Western with a lot of gore')).toBe(false);
+});
+
+test('names typed slightly differently still match', () => {
+  expect(sameName('Jaime', 'Jamie')).toBe(true);
+  expect(sameName('Casey', 'Jamie')).toBe(false);
+  expect(mentionsName('a movie on mine and Jamie’s watch list', 'Jaime')).toBe(true);
+  expect(mentionsName('a movie for casey', 'Jaime')).toBe(false);
 });

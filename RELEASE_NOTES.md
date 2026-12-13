@@ -1,3 +1,7 @@
+Version 2.1.3: names can be misspelled
+
+- Ask recognises a family member even when the name is typed a little differently (Jamie for Jaime, a swapped or missing letter), so "something Jamie would like" or "on mine and Jamie's watchlist" connects to the right person.
+
 Version 2.1.2: cleaner watchlist answers
 
 - Ask's watchlist answers no longer show the AI's out-of-date caveats ("cannot read your watch lists"), and a name like "Jamie" in a watchlist request is used to rank for that person, not to look up titles whose notes mention them. "Searched:" now says your shared watchlist. Genres you ask to leave out are respected.
