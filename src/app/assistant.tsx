@@ -38,6 +38,8 @@ interface Msg {
   notes?: string[];
   criteria?: string;
   usedAi?: boolean;
+  /** Who actually chose and explained the picks. */
+  ranker?: 'claude' | 'phone' | 'local';
   intent?: Intent;
   at?: string;
 }
@@ -74,7 +76,15 @@ export default function Assistant() {
 
   const lastIntent = [...msgs].reverse().find((m) => m.intent)?.intent ?? null;
 
+  const follow = useRef(true);
+  const followFor = (ms: number) => {
+    follow.current = true;
+    setTimeout(() => { follow.current = false; }, ms);
+  };
+  useEffect(() => followFor(1500), []);
+
   const push = async (m: Msg) => {
+    followFor(1500);
     setMsgs((x) => [...x, m]);
     await addAssistantMessage(m.role, m).catch(() => {});
     setTimeout(() => list.current?.scrollToEnd({ animated: true }), 100);
@@ -171,6 +181,7 @@ export default function Assistant() {
 
       let intro = '';
       let picks: PickSnapshot[] = [];
+      let ranker: 'claude' | 'phone' | 'local' = 'local';
       const snap = (t: (typeof results)[number], reason: string): PickSnapshot => ({
         mediaType: t.detail.mediaType,
         id: t.detail.id,
@@ -188,6 +199,7 @@ export default function Assistant() {
         setBusy('Choosing the best fits…');
         try {
           const sel = await phoneSelect(text, intent, results, ctx.profile);
+          if (sel.picks.length) ranker = 'phone';
           intro = sel.intro;
           picks = sel.picks.map((p) => snap(p.title, p.reason));
           // The phone's AI picks a few; the best of the rest follow in the app's own order.
@@ -203,6 +215,7 @@ export default function Assistant() {
         setBusy('Choosing the best fits…');
         try {
           const sel = await selectAndExplain(key!, ctx.settings.aiModel, text, intent, results, ctx.profile);
+          if (sel.picks.length) ranker = 'claude';
           intro = sel.intro;
           picks = sel.picks.map((p) => snap(p.title, p.reason));
           if (sel.dropped) notes.push(`${sel.dropped} AI suggestion(s) were discarded because they weren't in the verified candidate list.`);
@@ -227,7 +240,7 @@ export default function Assistant() {
       if (!results.length && !notedTitles.length) {
         intro = 'I couldn’t find anything that matches all of that on your services. Try relaxing a filter, or allow free-with-ads or rentals in Settings → Streaming Services.';
       }
-      await push({ role: 'assistant', text: intro, picks, notes: Array.from(new Set(notes)), criteria: criteriaText, usedAi, intent });
+      await push({ role: 'assistant', text: intro, picks, notes: Array.from(new Set(notes)), criteria: criteriaText, usedAi, ranker, intent });
     } catch (e) {
       await push({ role: 'assistant', text: `Sorry, that failed: ${(e as Error).message}`, notes });
     } finally {
@@ -280,7 +293,8 @@ export default function Assistant() {
         data={msgs}
         keyExtractor={(_, i) => String(i)}
         contentContainerStyle={{ padding: S.pad, paddingBottom: 20 }}
-        onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+        onContentSizeChange={() => { if (follow.current) list.current?.scrollToEnd({ animated: false }); }}
+        onScrollBeginDrag={() => { follow.current = false; }}
         ListEmptyComponent={
           <View>
             <Text style={[T.body, { marginBottom: 12 }]}>Ask for anything. Every suggestion is a real title, filtered to your services and ranked by your taste.</Text>
@@ -324,7 +338,7 @@ function AssistantBubble({ m }: { m: Msg }) {
     <View style={{ marginVertical: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
         <Ionicons name="sparkles" size={14} color={C.accent} />
-        <Text style={[T.small, { marginLeft: 5 }]}>{m.usedAi ? 'AI-assisted' : 'Built-in'}{m.at ? ` · ${new Date(m.at).toLocaleString()}` : ''}</Text>
+        <Text style={[T.small, { marginLeft: 5 }]}>{m.ranker === 'claude' ? 'Claude chose these' : m.ranker === 'phone' ? 'Phone AI chose these' : m.usedAi ? 'AI read your request; the app ranked these' : 'Built-in'}{m.at ? ` · ${new Date(m.at).toLocaleString()}` : ''}</Text>
       </View>
       {m.text ? <Text style={[T.body, { color: C.text }]}>{m.text}</Text> : null}
       {m.criteria ? (

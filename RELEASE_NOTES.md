@@ -1,3 +1,8 @@
+Version 2.1.5: Ask scrolling and who answered
+
+- Fixed: the Ask list jumped back to the bottom whenever a poster loaded, so you could not scroll up. It now follows new answers only briefly and stops as soon as you scroll.
+- Each answer now says who chose the picks: "Claude chose these", "Phone AI chose these", or "AI read your request; the app ranked these" when the AI's picking step did not run.
+
 Version 2.1.4: Ask knows the whole family
 
 - "Something Casey, Jamie and I would like that none of us have seen": Ask now ranks for everyone named (or for the whole household with "we", "us", "all of us", "none of us") and leaves out anything any of you has seen or rated. Before, it only did this for two people.
