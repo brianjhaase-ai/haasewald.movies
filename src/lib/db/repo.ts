@@ -16,6 +16,8 @@ export interface AppSettings {
   aiEnabled: boolean;
   /** Which AI answers when both are there: your Anthropic key ('claude', the default once a key is saved) or the phone's own free one. */
   aiProvider: 'claude' | 'phone';
+  /** Pick for tonight: let Claude re-sort the queue by itself after every 3 skips (costs a little each time). Off: only when you tap Help me choose. */
+  aiAutoSort: boolean;
   defaultMediaType: MediaType | 'both';
   hideWatched: boolean;
   /** Only suggest titles originally made in English (Home, Quick pick, Ask, Search). */
@@ -56,6 +58,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiModel: 'claude-sonnet-5-5',
   aiEnabled: true,
   aiProvider: 'claude',
+  aiAutoSort: false,
   defaultMediaType: 'movie',
   hideWatched: true,
   englishOnly: false,

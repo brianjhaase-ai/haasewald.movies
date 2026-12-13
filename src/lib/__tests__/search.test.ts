@@ -1,5 +1,5 @@
 import { describeCriteria, monetizationFor, toDiscoverParams } from '../search/criteria';
-import { parseIntent } from '../search/intent';
+import { parseIntent, withExplicit } from '../search/intent';
 import { parseOmdb } from '../api/omdb';
 import { normalizeDetail } from '../api/tmdb';
 import { validatePicks } from '../ai/assistant';
@@ -238,4 +238,12 @@ describe('slimDetail (smaller saved title info)', () => {
     expect(Object.keys(slim['watch/providers'].results)).toEqual(['US']);
     expect(normalizeDetail(slim, 'movie', 'US')).toEqual(normalizeDetail(full, 'movie', 'US'));
   });
+});
+
+test('a gritty Western with a lot of gore: Western, dark and violent', () => {
+  const t = 'I want a gritty Western with a lot of gore';
+  const it = withExplicit(parseIntent(t), t);
+  expect(it.genres).toEqual(['Western']);
+  expect(it.traits).toEqual(expect.arrayContaining(['dark-tone', 'violent']));
+  expect(parseIntent('a western without gore').traits).not.toContain('violent');
 });

@@ -2,6 +2,8 @@ Version 2.1.0: Claude with your own Anthropic key
 
 - Save an Anthropic key (Settings › API Keys) and Claude answers everywhere the app uses AI: Ask (understanding the request, choosing and explaining the picks), Pick for tonight's "Help me choose" and its re-sort after every 3 skips, and Profile's taste review. Before, a key was only used on phones without a built-in AI.
 - Settings › AI Assistant: "Use Claude (your Anthropic key)" switch (on when a key is saved; off = the phone's free AI) and the model choice. Sonnet 5.5 is now the default (about 2 cents a request); Opus 5.5 and Haiku 5.5 are still there.
+- New switch "Claude re-sorts Pick for tonight after 3 skips", off by default: Claude is then only asked (and only costs money) when you tap Help me choose. Search is always free.
+- Ask understands content words better: "a gritty Western with a lot of gore" now asks for dark and violent Westerns, with Claude and with the free built-in reader.
 - If Claude can't be reached (no connection, no credit), the app falls back to the phone's AI or its own reader.
 
 Version 2.0.9: easier years, several decades at once

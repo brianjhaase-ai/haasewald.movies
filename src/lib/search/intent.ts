@@ -159,6 +159,7 @@ export function parseIntent(input: string, now = new Date()): Intent {
     it.traits.push('dark-tone');
     if (/gritty|noir/.test(positive)) it.keywords.push('neo-noir');
   }
+  if (/\bviolen|\bgory|\bgore\b|\bbloody|\bbrutal/.test(positive)) it.traits.push('violent');
   if (/\brealistic|\bgrounded|\bauthentic|\baccurate/.test(positive)) it.traits.push('realistic');
   if (/\bstrong acting|\bgreat acting|\bwell[- ]acted|\bperformances?\b/.test(positive)) {
     it.traits.push('great-acting');

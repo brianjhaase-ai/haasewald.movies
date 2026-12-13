@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { imageUrl } from '@/lib/api/tmdb';
-import { getPeople, getUserTitle, upsertUserTitle } from '@/lib/db/repo';
+import { getPeople, getSettings, getUserTitle, upsertUserTitle } from '@/lib/db/repo';
 import { HOME_MIN_SCORE, PICK_TIERS, diversify, soloOrder, loadCtx, othersSaw, pickRound, profileFor, rememberFeatures, setSeen, sortResults, type ForWhom, type ScoredTitle } from '@/lib/engine';
 import type { MediaType } from '@/lib/types';
 import { Chip, Empty, ErrorBox, Loading, ProviderBadge, PublicRatings, ScoreBadge, openTitle } from '@/ui/components';
@@ -16,6 +16,7 @@ import { WhoChips } from '@/ui/WhoChips';
 import { NOT_FOR_ME_LABEL, NotForMeReasons } from '@/ui/NotForMeReasons';
 import type { AiPick } from '@/lib/ai/assistant';
 import { narrowDown, pickAssistMessage, type PickNote } from '@/lib/ai/pickAssist';
+import { claudeKey } from '@/lib/ai/which';
 
 /**
  * Quick pick: one title at a time from your best unseen matches on your services.
@@ -141,6 +142,11 @@ export default function Pick() {
     indexRef.current = index;
   }, [index]);
   const skipsSinceAi = useRef(0);
+  // Claude answers and its automatic re-sort is off: say a tap costs a little.
+  const [paidTap, setPaidTap] = useState(false);
+  useEffect(() => {
+    void getSettings().then(async (s) => setPaidTap(!s.aiAutoSort && !!(await claudeKey(s)))).catch(() => {});
+  }, []);
   const autoBusy = useRef(false);
 
   const note = (action: PickNote['action'], reasons?: string[]) => {
@@ -293,7 +299,7 @@ export default function Pick() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 }}>
           <Chip label={aiBusy ? 'Thinking…' : 'Help me choose'} icon="sparkles-outline" selected={!!aiBusy} onPress={() => void helpMeChoose()} />
           <Text style={[T.small, { flex: 1 }]} numberOfLines={2}>
-            {aiBusy ?? 'The AI also re-sorts what’s next after every 3 skips.'}
+            {aiBusy ?? (paidTap ? 'Each tap asks Claude (about 2¢).' : 'The AI also re-sorts what’s next after every 3 skips.')}
           </Text>
         </View>
       ) : null}

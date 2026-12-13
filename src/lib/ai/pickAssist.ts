@@ -50,7 +50,8 @@ export async function narrowDown(
   if (!settings.aiEnabled) return { unavailable: 'The AI assistant is off. Turn it on in Profile › AI Assistant.' };
   const intent = { ...EMPTY_INTENT, count: ASSIST_PICKS };
   // Your Anthropic key (Claude) first when one is saved; the phone's own AI otherwise, or if Claude fails.
-  const key = await claudeKey(settings);
+  // The automatic re-sort after skips only uses Claude when that is switched on (it costs money); the free phone AI may still do it.
+  const key = opts.auto && !settings.aiAutoSort ? null : await claudeKey(settings);
   let claudeError = '';
   if (key) {
     try {

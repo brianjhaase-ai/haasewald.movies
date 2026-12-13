@@ -124,7 +124,8 @@ The app searches TMDB itself; you never name or invent titles except when the us
 Field rules:
 - genres / excludeGenres: only from this list: ${GENRE_NAMES.join(', ')}.
 - keywords: up to 3 short TMDB-style theme keywords that capture the subject (e.g. "neo-noir", "heist", "small town", "based on true story"). Leave empty if genres suffice.
-- traits / avoidTraits: only these keys: ${ASPECTS.map((a) => a.key).join(', ')}.
+- traits / avoidTraits: only these keys (meaning in brackets): ${ASPECTS.map((a) => `${a.key} (${a.label})`).join(', ')}.
+  Map mood and content words onto them and onto keywords together: "gritty" → dark-tone plus keyword "gritty"; "gore", "bloody", "brutal" → violent plus keyword "gore"; "scary" → the Horror genre. "a lot of" or "very" means the trait matters most; "not too", "less" or "no" means avoidTraits.
 - yearFrom/yearTo: "after 2015" means yearFrom 2016. Use null when unspecified.
 - runtimeMax/runtimeMin in minutes. "under two hours" = 120.
 - minImdb only if the user mentions IMDb; minRating for generic "highly rated" (use 7).
