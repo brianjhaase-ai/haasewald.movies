@@ -9,7 +9,7 @@ import { clearCache } from '@/lib/db';
 import { displayServiceName } from '@/lib/providers';
 import { getSecret } from '@/lib/secrets';
 import { currentVersion } from '@/lib/updatesIo';
-import { Button, Card, Chip, SectionTitle, ToggleRow, type IconName } from '@/ui/components';
+import { Button, Card, Chip, SectionTitle, Segment, ToggleRow, type IconName } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { phoneAiDetails, phoneAiRetry, phoneAiStatus, type PhoneAiDetails, type PhoneAiStatus } from '@/lib/ai/phone';
 import { C, S, T } from '@/ui/theme';
@@ -142,15 +142,8 @@ export default function Settings() {
                     onChange={(v) => updateSettings({ aiAutoSort: v })}
                   />
                   <Text style={[T.small, { marginTop: 10, marginBottom: 6 }]}>Claude model</Text>
-                  {AI_MODELS.map((m) => (
-                    <Pressable key={m.id} onPress={() => updateSettings({ aiModel: m.id })} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}>
-                      <Ionicons name={d.settings.aiModel === m.id ? 'radio-button-on' : 'radio-button-off'} size={20} color={d.settings.aiModel === m.id ? C.accent : C.muted} />
-                      <View style={{ marginLeft: 10, flex: 1 }}>
-                        <Text style={{ color: C.text, fontWeight: '600' }}>{m.label}</Text>
-                        <Text style={T.small}>{m.note}</Text>
-                      </View>
-                    </Pressable>
-                  ))}
+                  <Segment value={d.settings.aiModel} options={AI_MODELS.map((m) => [m.id, m.label])} onChange={(v) => updateSettings({ aiModel: v })} />
+                  <Text style={[T.small, { marginTop: 6 }]}>{AI_MODELS.find((m) => m.id === d.settings.aiModel)?.note}</Text>
                   <Text style={[T.small, { marginTop: 6 }]}>
                     Sent to Anthropic per request: your message, a short summary of your taste (top likes and dislikes, up to 10 rated titles, what you never want shown) and the candidate titles’ public details. Never your private notes, history or keys. If Claude can’t be reached, the app falls back to the phone’s AI or its own request reader.
                   </Text>

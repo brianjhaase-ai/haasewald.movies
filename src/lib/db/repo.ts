@@ -47,9 +47,8 @@ export interface HouseholdSettings {
 }
 
 export const AI_MODELS = [
-  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (recommended)', note: 'Very good picks and reasons. About $0.02 per request.' },
-  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', note: 'Strongest reasoning, twice the cost. About $0.04 per request.' },
-  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', note: 'Fast and very cheap. About $0.001 per request.' },
+  { id: 'claude-sonnet-5-5', label: 'Sonnet', note: 'Sonnet: the best picks and reasons. About 2¢ per request.' },
+  { id: 'claude-haiku-5-5', label: 'Haiku', note: 'Haiku: fast and very cheap, about a tenth of a cent per request. Simpler picks.' },
 ];
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -87,6 +86,8 @@ export async function getSettings(): Promise<AppSettings> {
       // ignore malformed value, keep default
     }
   }
+  // A model no longer offered (e.g. Opus from 2.0.x) becomes the default.
+  if (!AI_MODELS.some((m) => m.id === s.aiModel)) s.aiModel = DEFAULT_SETTINGS.aiModel;
   settingsCache = s;
   return s;
 }

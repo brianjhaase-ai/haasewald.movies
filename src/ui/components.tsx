@@ -610,6 +610,28 @@ const styles = StyleSheet.create({
   stepBtn: { padding: 8 },
 });
 
+/** A small two- or three-way switch of plain labels (same look as SeenSegment). */
+export function Segment<T extends string>({ value, options, onChange, style }: { value: T; options: [T, string][]; onChange: (v: T) => void; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[segStyles.segment, style]} accessibilityRole="radiogroup">
+      {options.map(([k, label]) => {
+        const on = value === k;
+        return (
+          <Pressable
+            key={k}
+            onPress={() => onChange(k)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            style={({ pressed }) => [segStyles.segmentItem, on && segStyles.segmentItemOn, pressed && { opacity: 0.7 }]}
+          >
+            <Text style={[segStyles.segmentText, on && { color: '#1A1200' }]}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export type SeenMode = 'unwatched' | 'watched' | 'any';
 
 /** Three-way "Not seen | Seen | All" selector (one connected control, not a toggle). */
