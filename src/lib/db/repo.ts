@@ -14,6 +14,8 @@ export interface AppSettings {
   weights: ScoreWeights;
   aiModel: string;
   aiEnabled: boolean;
+  /** Which AI answers when both are there: your Anthropic key ('claude', the default once a key is saved) or the phone's own free one. */
+  aiProvider: 'claude' | 'phone';
   defaultMediaType: MediaType | 'both';
   hideWatched: boolean;
   /** Only suggest titles originally made in English (Home, Quick pick, Ask, Search). */
@@ -43,16 +45,17 @@ export interface HouseholdSettings {
 }
 
 export const AI_MODELS = [
-  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', note: 'Best reasoning. About $0.04 per request.' },
-  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', note: 'Balanced. About $0.02 per request.' },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (recommended)', note: 'Very good picks and reasons. About $0.02 per request.' },
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', note: 'Strongest reasoning, twice the cost. About $0.04 per request.' },
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', note: 'Fast and very cheap. About $0.001 per request.' },
 ];
 
 export const DEFAULT_SETTINGS: AppSettings = {
   availability: DEFAULT_AVAILABILITY_PREFS,
   weights: DEFAULT_WEIGHTS,
-  aiModel: 'claude-opus-5-5',
+  aiModel: 'claude-sonnet-5-5',
   aiEnabled: true,
+  aiProvider: 'claude',
   defaultMediaType: 'movie',
   hideWatched: true,
   englishOnly: false,

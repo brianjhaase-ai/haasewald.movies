@@ -8,7 +8,7 @@ import { setOverride } from '@/lib/db/repo';
 import { loadCtx } from '@/lib/engine';
 import { ASPECTS, ASPECT_BY_KEY, BLOCKABLE, FEATURE_KIND_LABEL, blockFeature, blockLabel, featureKind, featureLabel } from '@/lib/recommend/features';
 import type { FeatureStat } from '@/lib/recommend/profile';
-import { getSecret } from '@/lib/secrets';
+import { claudeKey } from '@/lib/ai/which';
 import { Button, Card, Chip, Empty, Loading, SectionTitle } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
@@ -47,14 +47,17 @@ export default function ProfileScreen() {
     setAiErr(null);
     try {
       const notes = [...q.data!.users.values()].filter((u) => u.feedback).map((u) => `${u.title}: ${u.feedback}`);
-      // The phone's own AI first (free); a paid Anthropic key only when the phone has none.
+      // Your Anthropic key (Claude) when one is saved; the phone's own AI (free) otherwise.
+      const key = await claudeKey(q.data!.settings);
+      if (key) {
+        setAi(await analyzeProfile(key, q.data!.settings.aiModel, p, notes));
+        return;
+      }
       if (await phoneAiReady()) {
         setAi(await phoneAnalyzeProfile(p, notes));
         return;
       }
-      const key = await getSecret('anthropic');
-      if (!key) throw new Error('This phone has no built-in AI (or it is still getting ready). Try again in a few minutes.');
-      setAi(await analyzeProfile(key, q.data!.settings.aiModel, p, notes));
+      throw new Error('No AI is ready: save an Anthropic key in Settings › API Keys, or wait for the phone’s built-in AI to finish getting ready.');
     } catch (e) {
       setAiErr((e as Error).message);
     } finally {

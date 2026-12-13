@@ -11,7 +11,7 @@ import { candidatesForIntent, enrich, loadCtx, type ScoredTitle } from '@/lib/en
 import { matchNotes } from '@/lib/search/noteMatch';
 import { describeCriteria } from '@/lib/search/criteria';
 import { parseIntent, withExplicit, type Intent } from '@/lib/search/intent';
-import { getSecret } from '@/lib/secrets';
+import { claudeKey } from '@/lib/ai/which';
 import { tmdb } from '@/lib/services';
 import type { AvailabilityClass, MediaType } from '@/lib/types';
 import { AvailabilityPill, Chip, Input, Poster, ScoreBadge, openTitle } from '@/ui/components';
@@ -67,8 +67,8 @@ export default function Assistant() {
     (async () => {
       const ctx = await loadCtx();
       if (!ctx.settings.aiEnabled) return setAiReady('off');
-      if ((await phoneAiStatus()) !== 'unavailable') return setAiReady('phone');
-      setAiReady((await getSecret('anthropic')) ? 'claude' : 'off');
+      if (await claudeKey(ctx.settings)) return setAiReady('claude');
+      setAiReady((await phoneAiStatus()) !== 'unavailable' ? 'phone' : 'off');
     })();
   }, []);
 
@@ -90,9 +90,10 @@ export default function Assistant() {
       const ctx = await loadCtx();
       let intent: Intent;
       let usedAi = false;
-      // The phone's own AI first (free, offline); a paid Anthropic key only when the phone has none.
+      // Your Anthropic key (Claude) when one is saved; otherwise the phone's own AI (free, offline).
+      const claude = await claudeKey(ctx.settings);
       let phone = false;
-      if (ctx.settings.aiEnabled) {
+      if (ctx.settings.aiEnabled && !claude) {
         const st = await phoneAiStatus();
         if (st !== 'unavailable') {
           if (st !== 'available') setBusy('Getting your phone’s AI ready (one time)…');
@@ -100,8 +101,8 @@ export default function Assistant() {
           if (!phone) notes.push('Your phone’s AI is still getting ready. Used the built-in reader this time.');
         }
       }
-      const key = phone ? null : await getSecret('anthropic');
-      const useAi = !phone && !!key && ctx.settings.aiEnabled;
+      const key = claude;
+      const useAi = !!key;
       setBusy('Understanding your request…');
       if (phone) {
         try {
@@ -231,7 +232,7 @@ export default function Assistant() {
               : aiReady === 'phone'
                 ? 'Your phone’s built-in AI (free, private) · only real titles, checked against your services'
                 : aiReady === 'claude'
-                  ? 'AI-assisted · only real titles from TMDB, checked against your services'
+                  ? 'Claude (your Anthropic key) · only real titles, checked against your services'
                   : 'Built-in request reader (this phone has no built-in AI)'}
           </Text>
         </View>

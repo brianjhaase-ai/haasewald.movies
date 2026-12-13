@@ -1,11 +1,11 @@
 import { NOT_FOR_ME_LABEL } from '../notForMe';
 import type { ScoredTitle } from '../engine';
 import type { Profile } from '../recommend/profile';
-import { getSecret } from '../secrets';
 import { EMPTY_INTENT } from '../search/intent';
 import type { AppSettings } from '../db/repo';
 import { selectAndExplain, type AiPick } from './assistant';
 import { phoneAiReady, phoneAiStatus, phoneSelect } from './phone';
+import { claudeKey } from './which';
 
 /** What you did with a title during this Quick pick session (the AI uses it to narrow down). */
 export interface PickNote {
@@ -49,6 +49,18 @@ export async function narrowDown(
 ): Promise<AssistResult> {
   if (!settings.aiEnabled) return { unavailable: 'The AI assistant is off. Turn it on in Profile › AI Assistant.' };
   const intent = { ...EMPTY_INTENT, count: ASSIST_PICKS };
+  // Your Anthropic key (Claude) first when one is saved; the phone's own AI otherwise, or if Claude fails.
+  const key = await claudeKey(settings);
+  let claudeError = '';
+  if (key) {
+    try {
+      onStatus('Claude is choosing…');
+      const r = await selectAndExplain(key, settings.aiModel, message, intent, candidates, profile);
+      return { intro: r.intro, picks: r.picks };
+    } catch (e) {
+      claudeError = (e as Error).message;
+    }
+  }
   const st = await phoneAiStatus();
   // In the background, never start the phone AI's one-time setup or wait for it.
   if (opts.auto && st !== 'available' && st !== 'unavailable') return { unavailable: 'The phone’s AI isn’t ready yet.' };
@@ -60,9 +72,6 @@ export async function narrowDown(
       return { intro: r.intro, picks: r.picks };
     }
   }
-  const key = await getSecret('anthropic');
-  if (!key) return { unavailable: 'No AI is ready: this phone’s built-in AI isn’t available and no Anthropic key is saved (Profile › AI Assistant).' };
-  onStatus('Asking the AI…');
-  const r = await selectAndExplain(key, settings.aiModel, message, intent, candidates, profile);
-  return { intro: r.intro, picks: r.picks };
+  if (claudeError) return { unavailable: `Claude couldn’t answer (${claudeError}).` };
+  return { unavailable: 'No AI is ready: this phone’s built-in AI isn’t available and no Anthropic key is saved (Settings › API Keys).' };
 }

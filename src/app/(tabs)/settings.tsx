@@ -55,6 +55,7 @@ function PhoneAiDiagnostics() {
 }
 
 function phoneAiHelp(s: PhoneAiStatus, hasKey: boolean): string {
+  if (hasKey) return 'Your Anthropic key is saved, so Claude can answer (switch below).';
   if (s === 'available') return 'Uses your phone’s built-in AI: free, private, works offline.';
   if (s === 'downloadable' || s === 'downloading') return 'Your phone’s built-in AI is getting ready (a one-time download by Android).';
   return hasKey ? 'This phone has no built-in AI; using your Anthropic key (paid).' : 'This phone has no built-in AI; the app uses its own request reader.';
@@ -124,24 +125,34 @@ export default function Settings() {
         <Card style={{ marginBottom: 8 }}>
           <Text style={[T.h3, { marginBottom: 4 }]}>AI Assistant</Text>
           <ToggleRow label="Use AI for “Ask” and the taste review" help={phoneAiHelp(d.phoneAi, d.keys.ai)} value={d.settings.aiEnabled} onChange={(v) => updateSettings({ aiEnabled: v })} />
-          {d.phoneAi !== 'available' ? <PhoneAiDiagnostics /> : null}
-          {d.phoneAi === 'unavailable' && d.keys.ai ? (
-          <>
-          <Text style={[T.small, { marginTop: 10, marginBottom: 6 }]}>Model</Text>
-          {AI_MODELS.map((m) => (
-            <Pressable key={m.id} onPress={() => updateSettings({ aiModel: m.id })} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}>
-              <Ionicons name={d.settings.aiModel === m.id ? 'radio-button-on' : 'radio-button-off'} size={20} color={d.settings.aiModel === m.id ? C.accent : C.muted} />
-              <View style={{ marginLeft: 10, flex: 1 }}>
-                <Text style={{ color: C.text, fontWeight: '600' }}>{m.label}</Text>
-                <Text style={T.small}>{m.note}</Text>
-              </View>
-            </Pressable>
-          ))}
-          <Text style={[T.small, { marginTop: 6 }]}>
-            Sent to Anthropic per request: your message, a short summary of your taste profile (top likes/dislikes and up to 10 rated titles), and the candidate titles’ public metadata. Never your notes, history, or keys.
-          </Text>
-          </>
+          {d.keys.ai ? (
+            <>
+              <ToggleRow
+                label="Use Claude (your Anthropic key)"
+                help={d.settings.aiProvider !== 'phone' ? 'Claude answers Ask, Help me choose and the taste review. Small charge per request to your Anthropic account.' : 'Off: the phone’s free built-in AI answers instead.'}
+                value={d.settings.aiProvider !== 'phone'}
+                onChange={(v) => updateSettings({ aiProvider: v ? 'claude' : 'phone' })}
+              />
+              {d.settings.aiProvider !== 'phone' ? (
+                <>
+                  <Text style={[T.small, { marginTop: 10, marginBottom: 6 }]}>Claude model</Text>
+                  {AI_MODELS.map((m) => (
+                    <Pressable key={m.id} onPress={() => updateSettings({ aiModel: m.id })} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}>
+                      <Ionicons name={d.settings.aiModel === m.id ? 'radio-button-on' : 'radio-button-off'} size={20} color={d.settings.aiModel === m.id ? C.accent : C.muted} />
+                      <View style={{ marginLeft: 10, flex: 1 }}>
+                        <Text style={{ color: C.text, fontWeight: '600' }}>{m.label}</Text>
+                        <Text style={T.small}>{m.note}</Text>
+                      </View>
+                    </Pressable>
+                  ))}
+                  <Text style={[T.small, { marginTop: 6 }]}>
+                    Sent to Anthropic per request: your message, a short summary of your taste (top likes and dislikes, up to 10 rated titles, what you never want shown) and the candidate titles’ public details. Never your private notes, history or keys. If Claude can’t be reached, the app falls back to the phone’s AI or its own request reader.
+                  </Text>
+                </>
+              ) : null}
+            </>
           ) : null}
+          {d.phoneAi !== 'available' && (!d.keys.ai || d.settings.aiProvider === 'phone') ? <PhoneAiDiagnostics /> : null}
         </Card>
       )}
 
