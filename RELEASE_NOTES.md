@@ -1,3 +1,7 @@
+Version 2.1.1: Ask understands the watchlist
+
+- Ask "find me a movie that's on both mine and Jamie's watchlist" (or "from our watchlist") now looks only at the shared watchlist, ranks it for both of your tastes and leaves out what either of you has seen. Before, Ask had no idea the watchlist existed and said it had no access. Genres, length and years in the request still narrow it down.
+
 Version 2.1.0: Claude with your own Anthropic key
 
 - Save an Anthropic key (Settings › API Keys) and Claude answers everywhere the app uses AI: Ask (understanding the request, choosing and explaining the picks), Pick for tonight's "Help me choose" and its re-sort after every 3 skips, and Profile's taste review. Before, a key was only used on phones without a built-in AI.

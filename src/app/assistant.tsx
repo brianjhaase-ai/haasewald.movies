@@ -7,10 +7,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { interpret, selectAndExplain } from '@/lib/ai/assistant';
 import { PHONE_MAX_PICKS, isPolicyRefusal, phoneAiReady, phoneAiStatus, phoneInterpret, phoneSelect } from '@/lib/ai/phone';
 import { addAssistantMessage, clearAssistantMessages, getAssistantMessages } from '@/lib/db/repo';
-import { candidatesForIntent, enrich, loadCtx, type ScoredTitle } from '@/lib/engine';
+import { candidatesForIntent, enrich, intentToCriteria, loadCtx, watchlistCandidates, type ScoredTitle } from '@/lib/engine';
 import { matchNotes } from '@/lib/search/noteMatch';
 import { describeCriteria } from '@/lib/search/criteria';
-import { parseIntent, withExplicit, type Intent } from '@/lib/search/intent';
+import { parseIntent, wantsWatchlist, withExplicit, type Intent } from '@/lib/search/intent';
 import { claudeKey } from '@/lib/ai/which';
 import { tmdb } from '@/lib/services';
 import type { AvailabilityClass, MediaType } from '@/lib/types';
@@ -141,7 +141,23 @@ export default function Assistant() {
         ? await enrich(fromNotes.titles.slice(0, 8).map((u) => ({ mediaType: u.mediaType, id: u.id, title: u.title, genreIds: [] })), ctx, { profile: ctx.profile }).catch(() => [])
         : [];
       setBusy('Searching your services and checking availability…');
-      const { results, notes: n2, criteria } = await candidatesForIntent(intent);
+      // "On both our watchlists": the household shares one list, so search what is on it instead of the whole catalogue.
+      const onWatchlist = wantsWatchlist(text);
+      const together = onWatchlist && (intent.broadAppeal || /\b(both|we|us|our|together)\b/i.test(text) || ctx.people.some((p) => new RegExp(`\\b${p.name.replace(/[^\w]/g, '')}\\b`, 'i').test(text)));
+      if (onWatchlist) intent = { ...intent, people: intent.people.filter((p) => !ctx.people.some((x) => x.name.toLowerCase() === p.toLowerCase())) };
+      const wl = onWatchlist ? await watchlistCandidates(intent, together) : null;
+      const { results, notes: n2, criteria } = wl
+        ? { results: wl.results, notes: wl.notes, criteria: (await intentToCriteria(intent, intent.mediaType === 'tv' ? 'tv' : 'movie')).criteria }
+        : await candidatesForIntent(intent);
+      if (wl) {
+        notes.push(
+          !wl.total
+            ? 'Your watchlist is empty, so there is nothing to choose from. Add titles with the bookmark on a title page.'
+            : wl.results.length
+              ? `Looked only at the ${wl.total} title${wl.total === 1 ? '' : 's'} on your shared watchlist.`
+              : `Nothing on your ${wl.total}-title shared watchlist fits that. Try loosening the request.`,
+        );
+      }
       notes.push(...n2, ...intent.notes.filter((x) => !n2.includes(x)));
       const genreList = [...(await tmdb.genres('movie').catch(() => [])), ...(await tmdb.genres('tv').catch(() => []))];
       const criteriaText = describeCriteria(criteria, (id) => genreList.find((g) => g.id === id)?.name ?? `#${id}`);

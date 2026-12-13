@@ -819,6 +819,36 @@ export async function candidatesForIntent(intent: Intent): Promise<{ results: Sc
   return { results: sortResults([...unique.values()], 'personal'), notes: Array.from(new Set(notes)), criteria: firstCriteria! };
 }
 
+/**
+ * "A movie on both our watchlists": the household shares one watchlist, so the candidates are
+ * what is on it (filtered by the request), ranked for everyone in the household when the
+ * request is for more than one person.
+ */
+export async function watchlistCandidates(intent: Intent, together: boolean): Promise<{ results: ScoredTitle[]; notes: string[]; total: number }> {
+  const ctx = await loadCtx();
+  const notes: string[] = [];
+  const all = [...ctx.users.values()].filter((u) => u.watchlist);
+  const wl = all.filter((u) => intent.mediaType === 'both' || u.mediaType === intent.mediaType);
+  const who: ForWhom = together && ctx.people.length ? 'both' : 'me';
+  const profile = profileWithIntent(profileFor(ctx, who), intent);
+  let items = await enrich(wl.map((u) => ({ mediaType: u.mediaType, id: u.id, title: u.title, posterPath: u.posterPath, year: u.year, genreIds: [] })), ctx, { profile });
+  const total = items.length;
+  if (intent.genres.length) {
+    const want = intent.genres.map((g) => g.toLowerCase());
+    items = items.filter((t) => {
+      const have = t.detail.genres.map((g) => g.name.toLowerCase());
+      return intent.genreMode === 'any' ? want.some((g) => have.includes(g)) : want.every((g) => have.includes(g));
+    });
+  }
+  if (intent.runtimeMax) items = items.filter((t) => !t.detail.runtime || t.detail.runtime <= intent.runtimeMax!);
+  if (intent.runtimeMin) items = items.filter((t) => !t.detail.runtime || t.detail.runtime >= intent.runtimeMin!);
+  if (intent.yearFrom) items = items.filter((t) => !t.detail.year || t.detail.year >= intent.yearFrom!);
+  if (intent.yearTo) items = items.filter((t) => !t.detail.year || t.detail.year <= intent.yearTo!);
+  if (!intent.includeWatched) items = items.filter((t) => !isSeen(t.user) && !(who !== 'me' && othersSaw(ctx, who, t.key)));
+  if (who === 'both') notes.push('Ranked for both of your tastes, leaving out what either of you has seen.');
+  return { results: sortResults(items, 'personal'), notes, total };
+}
+
 // ---------------- Home rows ----------------
 
 export interface HomeRow {

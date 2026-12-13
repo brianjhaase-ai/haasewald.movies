@@ -101,6 +101,11 @@ export function withExplicit(intent: Intent, input: string): Intent {
   return out;
 }
 
+/** "from our watchlist", "on my list", "something we saved": the request is about titles already on the (shared) watchlist. */
+export function wantsWatchlist(input: string): boolean {
+  return /\bwatch[- ]?list\b|\b(?:on|from|in) (?:my|our|the|both|each of our)(?: \w+)? (?:list|lists)\b|\b(?:we|i|you) (?:both )?(?:saved|added|bookmarked)\b/i.test(input);
+}
+
 /** Rule-based parser used when AI is off or unavailable. */
 export function parseIntent(input: string, now = new Date()): Intent {
   const text = ` ${input.toLowerCase().replace(/[“”]/g, '"')} `;

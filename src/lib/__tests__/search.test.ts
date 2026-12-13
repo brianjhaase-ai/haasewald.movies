@@ -1,5 +1,5 @@
 import { describeCriteria, monetizationFor, toDiscoverParams } from '../search/criteria';
-import { parseIntent, withExplicit } from '../search/intent';
+import { parseIntent, wantsWatchlist, withExplicit } from '../search/intent';
 import { parseOmdb } from '../api/omdb';
 import { normalizeDetail } from '../api/tmdb';
 import { validatePicks } from '../ai/assistant';
@@ -246,4 +246,11 @@ test('a gritty Western with a lot of gore: Western, dark and violent', () => {
   expect(it.genres).toEqual(['Western']);
   expect(it.traits).toEqual(expect.arrayContaining(['dark-tone', 'violent']));
   expect(parseIntent('a western without gore').traits).not.toContain('violent');
+});
+
+test('wantsWatchlist spots requests about the shared watchlist', () => {
+  expect(wantsWatchlist('find me a movie that is both on mine and Jamie’s watch list')).toBe(true);
+  expect(wantsWatchlist('something from our watchlist tonight')).toBe(true);
+  expect(wantsWatchlist('a movie on my list')).toBe(true);
+  expect(wantsWatchlist('a gritty Western with a lot of gore')).toBe(false);
 });
