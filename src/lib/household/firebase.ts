@@ -4,7 +4,7 @@
  * /df/h/<household code>. The database rules restrict what each phone may write.
  */
 import Constants from 'expo-constants';
-import * as SecureStore from 'expo-secure-store';
+import { kvGet, kvSet } from '../secureKv';
 
 export interface FirebaseConfig {
   apiKey: string;
@@ -42,7 +42,7 @@ async function post(url: string, body: string, contentType: string): Promise<Rec
 
 async function auth(cfg: FirebaseConfig): Promise<{ token: string; uid: string }> {
   if (idToken && uidMem && Date.now() < expiresAt - 60_000) return { token: idToken, uid: uidMem };
-  const refresh = await SecureStore.getItemAsync(REFRESH_KEY);
+  const refresh = await kvGet(REFRESH_KEY);
   let o: Record<string, unknown> | null = null;
   if (refresh) {
     try {
@@ -61,8 +61,8 @@ async function auth(cfg: FirebaseConfig): Promise<{ token: string; uid: string }
   idToken = String(o.idToken);
   uidMem = String(o.localId);
   expiresAt = Date.now() + Number(o.expiresIn ?? 3600) * 1000;
-  await SecureStore.setItemAsync(REFRESH_KEY, String(o.refreshToken));
-  await SecureStore.setItemAsync(UID_KEY, uidMem);
+  await kvSet(REFRESH_KEY, String(o.refreshToken));
+  await kvSet(UID_KEY, uidMem);
   return { token: idToken, uid: uidMem };
 }
 

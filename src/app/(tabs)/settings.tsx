@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React from 'react';
+import { IS_WEB } from '@/lib/platform';
 import { Pressable, ScrollView, View, Alert } from 'react-native';
 import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -120,8 +121,8 @@ export default function Settings() {
       )}
 
       <SectionTitle>App</SectionTitle>
-      <Item icon="key-outline" title="API Keys" sub={d ? `TMDB ${d.keys.tmdb ? '✓' : '✗'} · OMDb ${d.keys.omdb ? '✓' : '–'} · Anthropic ${d.keys.ai ? '✓' : '–'} · Streaming Availability ${d.keys.sa ? '✓' : '–'}` : ''} onPress={() => router.push('/settings/keys')} />
-      {d && (
+      <Item icon="key-outline" title="API Keys" sub={d ? `TMDB ${d.keys.tmdb ? '✓' : '✗'} · OMDb ${d.keys.omdb ? '✓' : '–'} ${IS_WEB ? '' : `· Anthropic ${d.keys.ai ? '✓' : '–'}`} · Streaming Availability ${d.keys.sa ? '✓' : '–'}` : ''} onPress={() => router.push('/settings/keys')} />
+      {d && !IS_WEB && (
         <Card style={{ marginBottom: 8 }}>
           <Text style={[T.h3, { marginBottom: 4 }]}>AI Assistant</Text>
           <ToggleRow label="Use AI for “Ask” and the taste review" help={phoneAiHelp(d.phoneAi, d.keys.ai)} value={d.settings.aiEnabled} onChange={(v) => updateSettings({ aiEnabled: v })} />

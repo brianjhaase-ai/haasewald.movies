@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import { kvDelete, kvGet, kvSet } from './secureKv';
 import { emitChange } from './events';
 
 /**
@@ -39,15 +39,15 @@ const storeKey = (n: SecretName) => `apikey_${n}`;
 
 export async function getSecret(name: SecretName): Promise<string | null> {
   if (name in mem) return mem[name] ?? null;
-  const v = await SecureStore.getItemAsync(storeKey(name));
+  const v = await kvGet(storeKey(name));
   mem[name] = v;
   return v;
 }
 
 export async function setSecret(name: SecretName, value: string | null): Promise<void> {
   const v = value?.trim() || null;
-  if (v) await SecureStore.setItemAsync(storeKey(name), v);
-  else await SecureStore.deleteItemAsync(storeKey(name));
+  if (v) await kvSet(storeKey(name), v);
+  else await kvDelete(storeKey(name));
   mem[name] = v;
   emitChange('keys');
 }

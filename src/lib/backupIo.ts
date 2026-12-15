@@ -1,6 +1,6 @@
-import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
+import { pickTextFile } from './pickFile';
+import { saveTextFile } from './saveFile';
 import { checkBackupVersion, exportData, importData, validateBackup } from './backup';
 import { getDb } from './db';
 import { getSettings, invalidateSettingsCache, updateSettings } from './db/repo';
@@ -14,21 +14,12 @@ async function backupJson(): Promise<string> {
 
 export async function exportBackupAndShare(): Promise<string> {
   const name = `family-feature-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  const file = new File(Paths.cache, name);
-  if (file.exists) file.delete();
-  file.create();
-  await file.write(await backupJson());
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Save your backup' });
-  }
-  return file.uri;
+  return saveTextFile(name, await backupJson(), 'application/json');
 }
 
 export async function pickAndRestore(mode: 'replace' | 'merge'): Promise<Record<string, number> | null> {
-  const res = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'text/plain', '*/*'], copyToCacheDirectory: true });
-  if (res.canceled || !res.assets?.length) return null;
-  const file = new File(res.assets[0].uri);
-  const text = await file.text();
+  const text = await pickTextFile(['application/json', 'text/plain', '*/*']);
+  if (text === null) return null;
   let json: unknown;
   try {
     json = JSON.parse(text);

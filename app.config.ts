@@ -34,6 +34,16 @@ const config: ExpoConfig = {
       'android.permission.WRITE_EXTERNAL_STORAGE',
     ],
   },
+  web: {
+    bundler: 'metro',
+    output: 'single',
+    name: 'Family Feature',
+    shortName: 'Family Feature',
+    themeColor: '#020A26',
+    backgroundColor: '#020A26',
+    display: 'standalone',
+    favicon: './assets/images/icon.png',
+  },
   plugins: [
     // Android 8.0 or newer: needed by the phone's built-in AI (Google ML Kit).
     ['expo-build-properties', { android: { minSdkVersion: 26 } }],
@@ -51,6 +61,8 @@ const config: ExpoConfig = {
   ],
   experiments: {
     typedRoutes: false,
+    // The web version is published under a sub-path (GitHub Pages); set by the web workflow.
+    ...(process.env.WEB_BASE_URL ? { baseUrl: process.env.WEB_BASE_URL } : {}),
     // Screens redraw only the parts that changed (React Compiler, built into Expo).
     reactCompiler: true,
   },

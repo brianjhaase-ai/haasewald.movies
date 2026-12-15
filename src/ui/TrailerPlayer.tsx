@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { IS_WEB } from '@/lib/platform';
 import { Linking, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -43,6 +44,14 @@ export function TrailerPlayer({ title, videos, visible, onClose }: { title: stri
   const [failed, setFailed] = useState<string | null>(null);
   const v = list[Math.min(current, list.length - 1)];
   const openYouTube = () => v && Linking.openURL(`https://www.youtube.com/watch?v=${v.key}`).catch(() => {});
+  // The browser version cannot embed the player: open YouTube instead.
+  useEffect(() => {
+    if (IS_WEB && visible) {
+      openYouTube();
+      onClose();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>

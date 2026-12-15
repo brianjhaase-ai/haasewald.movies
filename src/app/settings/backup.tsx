@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, ScrollView } from 'react-native';
+import { IS_WEB } from '@/lib/platform';
 import { Text } from '@/ui/Text';
 import { chooseAutoBackupFolder, exportBackupAndShare, pickAndRestore, runAutoBackup, turnOffAutoBackup } from '@/lib/backupIo';
 import { getSettings } from '@/lib/db/repo';
@@ -71,6 +72,8 @@ export default function Backup() {
       <Text style={T.body}>
         Everything personal lives only on this phone. App updates keep it, but uninstalling erases it. Turn on the automatic daily backup below so you can always get it back.
       </Text>
+      {IS_WEB ? null : (
+        <>
       <SectionTitle>Automatic daily backup</SectionTitle>
       <Card>
         <Text style={T.small}>
@@ -91,6 +94,8 @@ export default function Backup() {
         )}
         <Text style={[T.small, { marginTop: 10 }]}>To restore, use Merge or Replace below and pick the newest “family-feature-auto-backup” file.</Text>
       </Card>
+        </>
+      )}
       <SectionTitle>Export</SectionTitle>
       <Card>
         <Text style={T.small}>Includes: services, settings, ratings, feedback, notes, watchlist, history, saved searches, profile overrides. Excludes API keys and cached data.</Text>

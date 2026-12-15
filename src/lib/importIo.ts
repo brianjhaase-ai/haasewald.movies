@@ -1,5 +1,4 @@
-import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
+import { pickTextFile } from './pickFile';
 import { getAllUserTitles, getSettings, upsertUserTitle } from './db/repo';
 import { keyOf, mapLimit, rememberFeatures } from './engine';
 import { parseImport, pickBestMatch, type ImportRow, type ParsedImport } from './importRatings';
@@ -19,10 +18,8 @@ export interface ImportResult {
 }
 
 export async function pickImportFile(): Promise<ParsedImport | null> {
-  const res = await DocumentPicker.getDocumentAsync({ type: ['text/csv', 'text/comma-separated-values', 'text/plain', '*/*'], copyToCacheDirectory: true });
-  if (res.canceled || !res.assets?.length) return null;
-  const text = await new File(res.assets[0].uri).text();
-  return parseImport(text);
+  const text = await pickTextFile(['text/csv', 'text/comma-separated-values', 'text/plain', '*/*']);
+  return text === null ? null : parseImport(text);
 }
 
 async function match(row: ImportRow): Promise<TitleSummary | null> {

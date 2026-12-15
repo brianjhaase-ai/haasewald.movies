@@ -4,6 +4,7 @@ import { Linking, Pressable, View } from 'react-native';
 import { Text } from './Text';
 import { testAnthropicKey } from '@/lib/ai/assistant';
 import { getSettings } from '@/lib/db/repo';
+import { IS_WEB } from '@/lib/platform';
 import { SECRET_INFO, getSecret, maskSecret, setSecret, type SecretName } from '@/lib/secrets';
 import { omdb, tmdb } from '@/lib/services';
 import { Button, Card, Input } from './components';
@@ -83,7 +84,7 @@ export function KeyRow({ name }: { name: SecretName }) {
 export function KeysExplainer() {
   return (
     <Text style={[T.small, { marginBottom: 12 }]}>
-      Keys are stored encrypted on this phone (Android Keystore via SecureStore). They are never included in backups or the app’s source code, and each key is only sent to its own service over HTTPS. Anyone with root access to your unlocked phone could extract them, so set spending limits on paid keys.
+      Keys are stored {IS_WEB ? 'in this browser, on this device only' : 'encrypted on this phone (Android Keystore via SecureStore)'}. They are never included in backups or the app’s source code, and each key is only sent to its own service over HTTPS. Anyone with root access to your unlocked phone could extract them, so set spending limits on paid keys.
     </Text>
   );
 }

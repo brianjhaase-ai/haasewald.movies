@@ -1,3 +1,9 @@
+Version 2.2.0: iPhone web version (first step)
+
+- The app now also builds as a website that can be added to an iPhone home screen (a separate workflow publishes it; Android is unchanged). It leaves out Ask and the AI settings on the web, and keeps Search, Pick for tonight, ratings, the watchlist and family sharing.
+- Backup and ratings import work in the browser (download and upload a file); trailers open on YouTube.
+- Keys are kept in a small shared helper (secureKv) instead of calling the phone's secure store directly.
+
 Version 2.1.5: Ask scrolling and who answered
 
 - Fixed: the Ask list jumped back to the bottom whenever a poster loaded, so you could not scroll up. It now follows new answers only briefly and stops as soon as you scroll.

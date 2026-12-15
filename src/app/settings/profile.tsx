@@ -8,6 +8,7 @@ import { setOverride } from '@/lib/db/repo';
 import { loadCtx } from '@/lib/engine';
 import { ASPECTS, ASPECT_BY_KEY, BLOCKABLE, FEATURE_KIND_LABEL, blockFeature, blockLabel, featureKind, featureLabel } from '@/lib/recommend/features';
 import type { FeatureStat } from '@/lib/recommend/profile';
+import { IS_WEB } from '@/lib/platform';
 import { claudeKey } from '@/lib/ai/which';
 import { Button, Card, Chip, Empty, Loading, SectionTitle } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
@@ -77,6 +78,7 @@ export default function ProfileScreen() {
         </Text>
       )}
 
+      {IS_WEB ? null : (
       <Card style={{ marginTop: 14 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Ionicons name="sparkles" size={18} color={C.accent} />
@@ -109,6 +111,7 @@ export default function ProfileScreen() {
         {aiErr ? <Text style={[T.small, { color: C.danger, marginTop: 6 }]}>{aiErr}</Text> : null}
         <Button label={ai ? 'Run again' : 'Review my profile'} kind="secondary" icon="sparkles-outline" onPress={runAi} loading={aiBusy} style={{ marginTop: 10, alignSelf: 'flex-start' }} />
       </Card>
+      )}
 
       <SectionTitle>Never show me</SectionTitle>
       <Text style={[T.small, { marginBottom: 8 }]}>

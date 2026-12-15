@@ -1,0 +1,51 @@
+name: Web app (iPhone)
+
+# Builds the browser version of the app and publishes it to the "gh-pages" branch.
+# One-time setup (owner): GitHub → repository Settings → Pages → Source "Deploy from a branch",
+# Branch "gh-pages", folder "/ (root)". The app then lives at https://<owner>.github.io/<repo>/.
+# This workflow is separate from the Android build and never touches releases.
+on:
+  push:
+    branches: ['claude/spec-research-architecture-9gl0xo', main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: web-pages
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the web app
+        env:
+          WEB_BASE_URL: /${{ github.event.repository.name }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+        run: |
+          npx expo export --platform web --output-dir dist-web --clear
+          python3 scripts/web-postbuild.py dist-web
+          touch dist-web/.nojekyll
+
+      - name: Publish to gh-pages
+        run: |
+          cd dist-web
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Web app from ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages

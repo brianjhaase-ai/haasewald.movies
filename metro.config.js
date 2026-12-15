@@ -4,6 +4,9 @@ const path = require('path');
 
 const config = getDefaultConfig(__dirname);
 
+// The web build's database (expo-sqlite) ships a .wasm file.
+if (!config.resolver.assetExts.includes('wasm')) config.resolver.assetExts.push('wasm');
+
 // Design preview (PREVIEW=1, web only): swap the data layer for sample data so every screen
 // can be rendered and screenshotted without API keys, network or a device.
 if (process.env.PREVIEW === '1') {

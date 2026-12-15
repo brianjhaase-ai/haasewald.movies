@@ -48,3 +48,4 @@ dist/
 signing-secrets.txt
 dist-preview/
 firebase-rules-for-console.json
+dist-web/

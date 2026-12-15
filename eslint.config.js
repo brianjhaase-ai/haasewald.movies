@@ -4,7 +4,7 @@ const expoConfig = require('eslint-config-expo/flat');
 
 module.exports = defineConfig([
   expoConfig,
-  { ignores: ['dist/*', 'android/*'] },
+  { ignores: ['dist/*', 'dist-web/*', 'dist-preview/*', 'android/*'] },
   {
     // Tests use jest globals and lazy require() to load screens after mocks are set up.
     files: ['src/**/__tests__/**'],

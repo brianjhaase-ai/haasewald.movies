@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
+import { IS_WEB } from '@/lib/platform';
 import { AppState, PixelRatio, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -197,6 +198,7 @@ export default function Home() {
           </View>
           <Ionicons name="chevron-forward" size={20} color="#1A1200" />
         </Pressable>
+        {IS_WEB ? null : (
         <Pressable
           onPress={() => router.push('/assistant')}
           accessibilityRole="button"
@@ -209,6 +211,7 @@ export default function Home() {
           </View>
           <Ionicons name="chevron-forward" size={20} color={C.muted} />
         </Pressable>
+        )}
         {inHousehold ? (
           <Pressable
             onPress={() => router.push('/poll')}

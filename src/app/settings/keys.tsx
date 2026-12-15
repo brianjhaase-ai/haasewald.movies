@@ -1,5 +1,6 @@
 import React from 'react';
 import { ScrollView } from 'react-native';
+import { IS_WEB } from '@/lib/platform';
 import { KeyRow, KeysExplainer } from '@/ui/KeysEditor';
 import { C, S } from '@/ui/theme';
 
@@ -10,7 +11,7 @@ export default function Keys() {
       <KeyRow name="tmdb" />
       <KeyRow name="rapidapi" />
       <KeyRow name="omdb" />
-      <KeyRow name="anthropic" />
+      {IS_WEB ? null : <KeyRow name="anthropic" />}
     </ScrollView>
   );
 }
