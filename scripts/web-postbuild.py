@@ -10,16 +10,18 @@ html = html.replace(
     '<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />',
     '<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />',
 )
+m = re.search(r'src="([^"]*)/_expo/', html)
+base = m.group(1) if m else ""
 tags = """
     <meta name="theme-color" content="#020A26" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Family Feature" />
-    <link rel="manifest" href="manifest.json" />
-    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="manifest" href="%(base)s/manifest.json" />
+    <link rel="apple-touch-icon" href="%(base)s/apple-touch-icon.png" />
     <style>html,body{background-color:#020A26}</style>
-"""
+""" % {"base": base}
 if "apple-touch-icon" not in html:
     html = html.replace("</head>", tags + "  </head>", 1)
 index.write_text(html)

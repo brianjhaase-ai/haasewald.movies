@@ -10,7 +10,7 @@ import { addAssistantMessage, clearAssistantMessages, getAssistantMessages } fro
 import { candidatesForIntent, enrich, intentToCriteria, loadCtx, watchlistCandidates, type ForWhom, type ScoredTitle } from '@/lib/engine';
 import { matchNotes } from '@/lib/search/noteMatch';
 import { describeCriteria } from '@/lib/search/criteria';
-import { mentionsName, parseIntent, sameName, wantsWatchlist, withExplicit, type Intent } from '@/lib/search/intent';
+import { mentionsName, parseIntent, sameName, wantsEveryone, wantsWatchlist, withExplicit, type Intent } from '@/lib/search/intent';
 import { claudeKey } from '@/lib/ai/which';
 import { tmdb } from '@/lib/services';
 import type { AvailabilityClass, MediaType } from '@/lib/types';
@@ -77,9 +77,11 @@ export default function Assistant() {
   const lastIntent = [...msgs].reverse().find((m) => m.intent)?.intent ?? null;
 
   const follow = useRef(true);
+  const followTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const followFor = (ms: number) => {
     follow.current = true;
-    setTimeout(() => { follow.current = false; }, ms);
+    if (followTimer.current) clearTimeout(followTimer.current);
+    followTimer.current = setTimeout(() => { follow.current = false; }, ms);
   };
   useEffect(() => followFor(1500), []);
 
@@ -156,9 +158,9 @@ export default function Assistant() {
       // "On both our watchlists": the household shares one list, so search what is on it instead of the whole catalogue.
       // Who is this for? Family members named in the request ("Jamie, Casey and I"), or everyone for "all of us / none of us / we".
       const named = ctx.people.filter((p) => mentionsName(text, p.name)).map((p) => p.id);
-      const everyone = /\b(everyone|everybody|all of us|none of us|the family|we|us|our)\b/i.test(text);
+      const everyone = wantsEveryone(text);
       const group: ForWhom | null = named.length ? { me: true, ids: named } : everyone && ctx.people.length ? { me: true, ids: ctx.people.map((p) => p.id) } : intent.broadAppeal && ctx.people.length ? 'both' : null;
-      if (onWatchlist) intent = { ...intent, people: intent.people.filter((p) => !ctx.people.some((x) => sameName(x.name, p))) };
+      if (onWatchlist) intent = { ...intent, mediaType: /\b(tv|series|shows?|episodes?)\b/i.test(text) ? 'tv' : /\b(movies?|films?)\b/i.test(text) ? 'movie' : 'both', people: intent.people.filter((p) => !ctx.people.some((x) => sameName(x.name, p))) };
       const wl = onWatchlist ? await watchlistCandidates(intent, group) : null;
       const { results, notes: n2, criteria } = wl
         ? { results: wl.results, notes: wl.notes, criteria: (await intentToCriteria(intent, intent.mediaType === 'tv' ? 'tv' : 'movie')).criteria }

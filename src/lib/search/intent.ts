@@ -107,7 +107,8 @@ export function sameName(a: string, b: string): boolean {
   const y = b.toLowerCase().replace(/[^a-z]/g, '');
   if (!x || !y) return false;
   if (x === y) return true;
-  if (x.length < 4 || y.length < 4 || Math.abs(x.length - y.length) > 1) return false;
+  // Short names must match exactly: one wrong letter in a 4-letter word is another word (dark / Mark).
+  if (x.length < 5 || y.length < 5 || Math.abs(x.length - y.length) > 1) return false;
   if (x.length === y.length) {
     const d = [...x].map((c, i) => (c === y[i] ? -1 : i)).filter((i) => i >= 0);
     if (d.length === 1) return true;
@@ -118,14 +119,34 @@ export function sameName(a: string, b: string): boolean {
   return false;
 }
 
-/** Does the text mention this person, allowing for a small misspelling? */
+/** Names that are also everyday words: only count when written with a capital letter. */
+const WORD_NAMES = new Set(['will', 'may', 'mark', 'hope', 'rose', 'bill', 'art', 'dawn', 'grace', 'june', 'april', 'august', 'guy', 'pat', 'ray', 'sue', 'rob', 'dean', 'jack']);
+
+/**
+ * Does the text mention this person? An exact match counts (a name that is also an ordinary word
+ * needs a capital). A misspelling (Jamie for Jaime) only counts for a capitalised word of five or
+ * more letters, so "dark", "like", "seen" or "brain" never point at Mark, Mike, Sean or Brian.
+ */
 export function mentionsName(text: string, name: string): boolean {
-  return text.split(/[^A-Za-z]+/).some((w) => sameName(w.replace(/(?:'s|’s)$/i, ''), name));
+  const target = name.toLowerCase().replace(/[^a-z]/g, '');
+  return text.split(/[^A-Za-z]+/).some((raw) => {
+    const w = raw.replace(/(?:'s|’s)$/i, '');
+    const lower = w.toLowerCase();
+    if (!lower) return false;
+    const capital = w[0] === w[0]!.toUpperCase() && w[0] !== w[0]!.toLowerCase();
+    if (lower === target) return capital || !WORD_NAMES.has(lower);
+    return capital && sameName(w, name);
+  });
+}
+
+/** "for all of us", "none of us have seen": the request is for the whole household. */
+export function wantsEveryone(input: string): boolean {
+  return /\b(everyone|everybody|all of us|none of us|the whole family|the family|all of our)\b/i.test(input);
 }
 
 /** "from our watchlist", "on my list", "something we saved": the request is about titles already on the (shared) watchlist. */
 export function wantsWatchlist(input: string): boolean {
-  return /\bwatch[- ]?list\b|\b(?:on|from|in) (?:my|our|the|both|each of our)(?: \w+)? (?:list|lists)\b|\b(?:we|i|you) (?:both )?(?:saved|added|bookmarked)\b/i.test(input);
+  return /\bwatch[- ]?list\b|\b(?:on|from|in) (?:my|our|both of our) lists?\b(?! of)|\b(?:we|i) (?:both )?(?:saved|bookmarked)\b/i.test(input);
 }
 
 /** Rule-based parser used when AI is off or unavailable. */

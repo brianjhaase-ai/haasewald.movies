@@ -1,3 +1,4 @@
+import { IS_WEB } from '@/lib/platform';
 import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider, router, useRootNavigationState } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -28,6 +29,8 @@ export default function RootLayout() {
   const [ready, setReady] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
   const setupShown = useRef(false);
+  // Opened from an invite link on the web (…/?code=…): keep the code for the setup screen.
+  const inviteCode = useRef<string | null>(typeof window !== 'undefined' && IS_WEB ? new URLSearchParams(window.location.search).get('code') : null);
   const [fatal, setFatal] = useState<string | null>(null);
   const navState = useRootNavigationState();
   const [fontsLoaded, fontError] = useFonts(FONT_FILES);
@@ -37,7 +40,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (ready && needsSetup && navState?.key && !setupShown.current) {
       setupShown.current = true;
-      router.push('/setup');
+      router.push({ pathname: '/setup', params: inviteCode.current ? { code: inviteCode.current } : {} });
     }
   }, [ready, needsSetup, navState?.key]);
 

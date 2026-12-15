@@ -1,5 +1,5 @@
 import { describeCriteria, monetizationFor, toDiscoverParams } from '../search/criteria';
-import { mentionsName, parseIntent, sameName, wantsWatchlist, withExplicit } from '../search/intent';
+import { mentionsName, parseIntent, sameName, wantsEveryone, wantsWatchlist, withExplicit } from '../search/intent';
 import { parseOmdb } from '../api/omdb';
 import { normalizeDetail } from '../api/tmdb';
 import { validatePicks } from '../ai/assistant';
@@ -260,4 +260,36 @@ test('names typed slightly differently still match', () => {
   expect(sameName('Casey', 'Jamie')).toBe(false);
   expect(mentionsName('a movie on mine and Jamie’s watch list', 'Jaime')).toBe(true);
   expect(mentionsName('a movie for casey', 'Jaime')).toBe(false);
+});
+
+describe('name and watchlist matching (review fixes)', () => {
+  test('everyday words never point at a short household name', () => {
+    expect(mentionsName('something dark', 'Mark')).toBe(false);
+    expect(mentionsName('I have two hours', 'Dave')).toBe(false);
+    expect(mentionsName('something like Heat', 'Mike')).toBe(false);
+    expect(mentionsName('a movie I haven’t seen', 'Sean')).toBe(false);
+    expect(mentionsName('that will make me laugh', 'Will')).toBe(false);
+    expect(mentionsName('exercise my brain', 'Brian')).toBe(false);
+    expect(mentionsName('came out late 90s', 'Kate')).toBe(false);
+  });
+  test('real mentions still count, even misspelled', () => {
+    expect(mentionsName('something Jamie would like', 'Jaime')).toBe(true);
+    expect(mentionsName('a movie for casey', 'Casey')).toBe(true);
+    expect(mentionsName('a movie Will would like', 'Will')).toBe(true);
+    expect(mentionsName('for Mark and me', 'Mark')).toBe(true);
+  });
+  test('wantsWatchlist is not fooled by other lists', () => {
+    expect(wantsWatchlist('a classic from the AFI list')).toBe(false);
+    expect(wantsWatchlist('best picture winners from the Oscar list')).toBe(false);
+    expect(wantsWatchlist('something on my list of favorites')).toBe(false);
+    expect(wantsWatchlist('a movie I added to the queue')).toBe(false);
+    expect(wantsWatchlist('something from our watchlist')).toBe(true);
+    expect(wantsWatchlist('a movie on my list')).toBe(true);
+  });
+  test('wantsEveryone needs a real phrase, not "we" or "US"', () => {
+    expect(wantsEveryone('a film about the US Civil War')).toBe(false);
+    expect(wantsEveryone('something we can stream')).toBe(false);
+    expect(wantsEveryone('a thriller none of us have seen')).toBe(true);
+    expect(wantsEveryone('something for the whole family')).toBe(true);
+  });
 });

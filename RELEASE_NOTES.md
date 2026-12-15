@@ -1,3 +1,11 @@
+Version 2.2.2: fixes from an independent code review
+
+- Ask no longer mistakes ordinary words for a family member's name ("dark" for Mark, "like" for Mike, "seen" for Sean, "brain" for Brian, "will"); misspellings like Jamie/Jaime still work.
+- "From the AFI list", "on my list of favorites" or "added to the queue" no longer switch Ask to the watchlist; "we", "us" or "US" no longer mean the whole family (use "all of us", "none of us", "the family").
+- Watchlist requests include TV as well as movies unless you say which.
+- Ask's list keeps following a new answer reliably (timers no longer cancel each other).
+- iPhone: the invite code now arrives filled in on the setup screen; Add to Home Screen keeps the icon on any page; iPads get the web invite; the web workflow runs the type check and tests before publishing.
+
 Version 2.2.1: new family members start with the family's streaming services
 
 - A phone that joins the household with no services selected now starts with the family's list (the longest list among the other members), and can still change it. Region and the "free with ads / rentals" switches are not copied.

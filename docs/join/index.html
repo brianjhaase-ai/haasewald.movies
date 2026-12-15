@@ -57,7 +57,7 @@
 
   // iPhone: there is no APK. Open the web version instead (the code goes in the link and on the clipboard).
   var APP = 'https://brianjhaase-ai.github.io/haasewald.movies/';
-  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (ios) {
     document.getElementById('install').textContent = 'Open Family Feature';
     document.querySelector('.small').textContent = 'It opens in Safari. Then add it to your Home Screen (steps below).';
