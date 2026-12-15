@@ -38,6 +38,8 @@ jobs:
         run: |
           npx expo export --platform web --output-dir dist-web --clear
           python3 scripts/web-postbuild.py dist-web
+          # The invite landing page (Android install / iPhone web app) lives at /join/.
+          cp -r docs/join dist-web/join
           touch dist-web/.nojekyll
 
       - name: Publish to gh-pages

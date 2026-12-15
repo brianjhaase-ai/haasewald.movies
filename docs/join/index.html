@@ -17,6 +17,7 @@
   a.btn, button.btn { display:block; width:100%; margin:14px 0 0; padding:16px; border:0; border-radius:14px; font:700 17px system-ui, sans-serif; text-decoration:none; cursor:pointer; }
   .primary { background:var(--gold); color:#1A1200; }
   .secondary { background:var(--card); color:var(--text); }
+  [hidden] { display:none !important; }
   .small { font-size:14px; }
   #msg { color:var(--gold); min-height:1.4em; }
 </style>
@@ -33,6 +34,9 @@
 
   <a class="btn secondary" id="open" href="#">I already have the app: open it</a>
   <p id="msg"></p>
+  <div id="iosHelp" hidden>
+    <p class="small"><b>To keep it on your iPhone:</b> in Safari tap the Share button, then <b>Add to Home Screen</b>, then open it from the new icon. Your household code is copied for you, so it fills in on the first screen.</p>
+  </div>
 </main>
 <script>
   var APK = 'https://github.com/brianjhaase-ai/haasewald.movies/releases/latest/download/family-feature.apk';
@@ -51,8 +55,18 @@
   var deep = 'intent://join?code=' + pretty + '#Intent;scheme=haasewald;package=com.haasewald.movies;S.browser_fallback_url=' + encodeURIComponent(APK) + ';end';
   document.getElementById('open').href = code ? deep : APK;
 
+  // iPhone: there is no APK. Open the web version instead (the code goes in the link and on the clipboard).
+  var APP = 'https://brianjhaase-ai.github.io/haasewald.movies/';
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  if (ios) {
+    document.getElementById('install').textContent = 'Open Family Feature';
+    document.querySelector('.small').textContent = 'It opens in Safari. Then add it to your Home Screen (steps below).';
+    document.getElementById('open').hidden = true;
+    document.getElementById('iosHelp').hidden = false;
+  }
+
   document.getElementById('install').addEventListener('click', function () {
-    var go = function () { location.href = APK; };
+    var go = function () { location.href = ios ? APP + (code ? '?code=' + pretty : '') : APK; };
     // A fresh install can't see this link, so hand the code over through the clipboard.
     if (code && navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText('Family Feature household https://brianjhaase-ai.github.io/haasewald.movies/join/?code=' + pretty)
