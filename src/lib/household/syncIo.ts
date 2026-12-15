@@ -9,7 +9,7 @@ import type { MediaType } from '../types';
 import { applyRemoteMembers, getAllUserTitles, getSettings, getSubscriptions, removeRemotePeople, setSubscribed, updateSettings, upsertUserTitle, type HouseholdSettings } from '../db/repo';
 import { emitChange, onChange } from '../events';
 import { fb, firebaseConfig, myUid, type FirebaseConfig } from './firebase';
-import { decodeSnapshot, encodeSnapshot, newHouseholdCode, parseRemoteWatchlist, planWatchlistMerge, parsePoll, POLL_MAX, pollItem, previousSelf, remoteWatchItem, staleSelfEntries, type Poll, visibleMembers, wlKey, type SharedItem, type SharedService } from './model';
+import { decodeSnapshot, encodeSnapshot, familyServices, newHouseholdCode, parseRemoteWatchlist, planWatchlistMerge, parsePoll, POLL_MAX, pollItem, previousSelf, remoteWatchItem, staleSelfEntries, type Poll, visibleMembers, wlKey, type SharedItem, type SharedService } from './model';
 
 interface RemoteMember {
   name?: string;
@@ -95,12 +95,19 @@ async function restoreMine(prev: { items: SharedItem[]; services: SharedService[
   return n;
 }
 
+async function adoptFamilyServices(all: Record<string, RemoteMember>, uid: string): Promise<void> {
+  if ((await getSubscriptions()).length) return;
+  for (const sv of familyServices(all, uid)) await setSubscribed({ ...sv, logoPath: null }, true);
+}
+
 /** Join an existing household. Fails if nobody has used the code. Returns how many titles were restored. */
 export async function joinHousehold(code: string, myName: string): Promise<{ members: number; restored: number }> {
   const existing = await membersOf(code);
   const uid = await myUid(cfgOrThrow());
   // Rejoining after a reinstall: your old entry still holds your ratings.
   const restored = await restoreMine(previousSelf(existing as Record<string, RemoteMember>, uid, myName)).catch(() => 0);
+  // A phone with no services yet starts with the family's (still editable in setup or Settings).
+  await adoptFamilyServices(existing as Record<string, RemoteMember>, uid).catch(() => {});
   await updateSettings({ household: { code, myName: myName.trim(), knownWatchlist: [], lastSync: null, lastError: null } });
   await syncHousehold();
   return { members: visibleMembers(existing as Record<string, RemoteMember>, uid, myName).length + 1, restored };

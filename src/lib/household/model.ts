@@ -197,6 +197,20 @@ export function previousSelf(all: Record<string, RemoteMemberLike>, myUid: strin
   return best ? { items: decodeSnapshot(best.snap), services: decodeServices(best.snap) } : { items: [], services: [] };
 }
 
+/**
+ * A new member starts with the household's streaming services (they can still change them):
+ * the other member with the longest list, which is the one who set the household up.
+ */
+export function familyServices(all: Record<string, RemoteMemberLike>, myUid: string): SharedService[] {
+  let best: SharedService[] = [];
+  for (const [id, m] of Object.entries(all)) {
+    if (id === myUid || !m) continue;
+    const s = decodeServices(m.snap).filter((x) => !x.isChannel);
+    if (s.length > best.length) best = s;
+  }
+  return best;
+}
+
 // ---------------- Shared watchlist ----------------
 
 export interface SharedWatchItem {

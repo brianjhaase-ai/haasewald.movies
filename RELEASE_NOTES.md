@@ -1,3 +1,7 @@
+Version 2.2.1: new family members start with the family's streaming services
+
+- A phone that joins the household with no services selected now starts with the family's list (the longest list among the other members), and can still change it. Region and the "free with ads / rentals" switches are not copied.
+
 Version 2.2.0: iPhone web version (first step)
 
 - The app now also builds as a website that can be added to an iPhone home screen (a separate workflow publishes it; Android is unchanged). It leaves out Ask and the AI settings on the web, and keeps Search, Pick for tonight, ratings, the watchlist and family sharing.

@@ -1,4 +1,4 @@
-import { CODE_ALPHABET, parsePoll, tallyPoll, codeFromClipboard, staleSelfEntries, decodeServices, previousSelf, visibleMembers, decodeSnapshot, encodeSnapshot, familyRating, formatCode, joinLink, newHouseholdCode, parseCode, parseRemoteWatchlist, planWatchlistMerge, type SharedWatchItem } from '../household/model';
+import { CODE_ALPHABET, parsePoll, tallyPoll, codeFromClipboard, staleSelfEntries, decodeServices, previousSelf, familyServices, visibleMembers, decodeSnapshot, encodeSnapshot, familyRating, formatCode, joinLink, newHouseholdCode, parseCode, parseRemoteWatchlist, planWatchlistMerge, type SharedWatchItem } from '../household/model';
 import type { UserTitle } from '../types';
 
 const bytes = (seed: number) => (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + seed * 11) % 256);
@@ -144,5 +144,20 @@ describe('movie night poll', () => {
     expect(tallyPoll(p, 3).winner).toBeNull(); // c's vote didn't count, so not all voted
     expect(tallyPoll(p, 2).winner).toBeNull(); // 1-1 tie
     expect(tallyPoll({ ...p, votes: { a: 'm2', b: 'm2' } }, 2).winner).toBe('m2');
+  });
+});
+
+describe('familyServices (a new member starts with the family list)', () => {
+  const svc = (names: string[]) => encodeSnapshot([], names.map((n, i) => ({ providerId: i + 1, name: n, isChannel: false })));
+  test('takes the longest other list, leaving out your own and channels', () => {
+    const all = {
+      me: { name: 'Sister', t: 1, snap: svc(['Mine only']) },
+      a: { name: 'Brian', t: 1, snap: svc(['Netflix', 'Hulu', 'Max']) },
+      b: { name: 'Jaime', t: 1, snap: svc(['Netflix']) },
+    };
+    expect(familyServices(all, 'me').map((s) => s.name)).toEqual(['Netflix', 'Hulu', 'Max']);
+  });
+  test('nothing when nobody has services', () => {
+    expect(familyServices({ a: { name: 'Brian', t: 1, snap: '[]' } }, 'me')).toEqual([]);
   });
 });
