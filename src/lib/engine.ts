@@ -696,7 +696,7 @@ export async function resolveGenres(names: string[], mediaType: MediaType, notes
   for (const n of names) {
     const mapped = mediaType === 'tv' && n in TV_GENRE_MAP ? TV_GENRE_MAP[n] : n;
     if (mapped === null) {
-      notes.push(`TMDB has no "${n}" genre for TV; used other criteria instead.`);
+      if (n !== 'Horror') notes.push(`TMDB has no "${n}" genre for TV; used other criteria instead.`);
       continue;
     }
     const g = list.find((x) => x.name.toLowerCase() === mapped!.toLowerCase());
@@ -716,7 +716,10 @@ export async function intentToCriteria(intent: Intent, mediaType: MediaType): Pr
   const excludeGenreIds = await resolveGenres(intent.excludeGenres, mediaType, []);
   const keywordIds: number[] = [];
   const keywordNames: string[] = [];
-  for (const k of intent.keywords.slice(0, 4)) {
+  const kwQueries = intent.keywords.slice(0, 4);
+  // TMDB has no Horror genre for TV; look for horror by keyword instead.
+  if (mediaType === 'tv' && intent.genres.includes('Horror') && !kwQueries.some((k) => /horror/i.test(k))) kwQueries.push('horror');
+  for (const k of kwQueries) {
     const res = await tmdb.searchKeyword(k).catch(() => []);
     const exact = res.find((r) => r.name.toLowerCase() === k.toLowerCase()) ?? res[0];
     if (exact) {

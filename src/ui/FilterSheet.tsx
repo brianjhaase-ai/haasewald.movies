@@ -66,6 +66,30 @@ export function FilterSheet({
     if (visible) tmdb.genres(mt).then(setGenres).catch(() => setGenres([]));
   }, [visible, mt]);
 
+  // TMDB has no Horror genre for TV, so the Horror chip uses horror keywords instead.
+  const tvHorrorOn = !!c.keywordNames?.some((n) => /horror/i.test(n));
+  const toggleTvHorror = async () => {
+    if (tvHorrorOn) {
+      setC((x) => {
+        const keep = (x.keywordNames ?? []).map((n, i) => ({ n, id: x.keywordIds?.[i] })).filter((k) => !/horror/i.test(k.n));
+        return { ...x, keywordNames: keep.map((k) => k.n), keywordIds: keep.map((k) => k.id!).filter((v) => v != null) };
+      });
+      return;
+    }
+    const found: { id: number; name: string }[] = [];
+    for (const q of ['horror', 'supernatural horror']) {
+      const r = await tmdb.searchKeyword(q).catch(() => []);
+      const hit = r.find((k) => k.name.toLowerCase() === q) ?? r[0];
+      if (hit && !found.some((f) => f.id === hit.id)) found.push(hit);
+    }
+    if (!found.length) return;
+    setC((x) => ({
+      ...x,
+      keywordIds: [...(x.keywordIds ?? []), ...found.map((f) => f.id)],
+      keywordNames: [...(x.keywordNames ?? []), ...found.map((f) => f.name)],
+    }));
+  };
+
   const set = (p: Partial<SearchCriteria>) => setC((x) => ({ ...x, ...p }));
   const toggleIn = (arr: number[] | undefined, v: number) => (arr?.includes(v) ? arr.filter((x) => x !== v) : [...(arr ?? []), v]);
 
@@ -128,6 +152,7 @@ export function FilterSheet({
             {genres.map((g) => (
               <Chip key={g.id} label={g.name} selected={c.genreIds?.includes(g.id)} onPress={() => set({ genreIds: toggleIn(c.genreIds, g.id), excludeGenreIds: c.excludeGenreIds?.filter((x) => x !== g.id) })} />
             ))}
+            {mt === 'tv' ? <Chip label="Horror" selected={tvHorrorOn} onPress={toggleTvHorror} /> : null}
           </View>
           <Text style={[T.small, { marginTop: 12, marginBottom: 6 }]}>Exclude</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
