@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Text } from '@/ui/Text';
 import type { ParsedImport } from '@/lib/importRatings';
 import { pickImportFile, runImport, type ImportResult } from '@/lib/importIo';
-import { Button, Card, SectionTitle } from '@/ui/components';
+import { Button, Card, Chip, SectionTitle } from '@/ui/components';
+import { getPeople, type Person } from '@/lib/db/repo';
 import { C, S, T } from '@/ui/theme';
 
 const KIND_LABEL: Record<ParsedImport['kind'], string> = {
@@ -18,6 +19,12 @@ export default function ImportScreen() {
   const [result, setResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [forId, setForId] = useState<number | null>(null); // null = me
+  useEffect(() => {
+    getPeople().then((p) => setPeople(p.filter((x) => !x.remoteUid))).catch(() => {});
+  }, []);
+  const forName = people.find((p) => p.id === forId)?.name;
 
   const choose = async () => {
     setError(null);
@@ -36,7 +43,7 @@ export default function ImportScreen() {
     setError(null);
     setProgress({ done: 0, total: parsed.rows.length });
     try {
-      setResult(await runImport(parsed, setProgress));
+      setResult(await runImport(parsed, setProgress, forId ?? undefined));
       setParsed(null);
     } catch (e) {
       setError((e as Error).message);
@@ -50,6 +57,19 @@ export default function ImportScreen() {
       <Text style={T.body}>
         Bring in ratings you’ve already made elsewhere. Every imported rating counts as seen and teaches the app your taste right away. Anything you’ve already rated here is never overwritten.
       </Text>
+
+      {people.length ? (
+        <>
+          <SectionTitle>Import for</SectionTitle>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            <Chip label="Me" selected={forId == null} onPress={() => setForId(null)} />
+            {people.map((p) => (
+              <Chip key={p.id} label={p.name} selected={forId === p.id} onPress={() => setForId(p.id)} />
+            ))}
+          </View>
+          {forId != null ? <Text style={[T.small, { marginTop: 6 }]}>Only ratings are kept for {forName} (use ratings.csv). Their ratings build their taste profile for “Both of us” and Ask.</Text> : null}
+        </>
+      ) : null}
 
       <SectionTitle>From IMDb</SectionTitle>
       <Card>

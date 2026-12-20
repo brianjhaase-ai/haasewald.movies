@@ -1,3 +1,8 @@
+Version 2.3.0: import ratings for another person
+
+- Settings > Import now has "Import for": pick Me or anyone you added on this phone, then bring in their Letterboxd or IMDb ratings.csv. Their ratings build their own taste profile, used when you choose them under Who's watching, "Both of us", or name them in Ask.
+- People who use the app on their own phone should import on their own phone; it shares through the household.
+
 Version 2.2.4: full 1-10 rating buttons
 
 - The quick-rate screen now offers every rating from 1 to 10 (it used to skip 1 and 3 and start at 2).

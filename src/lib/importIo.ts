@@ -1,5 +1,5 @@
 import { pickTextFile } from './pickFile';
-import { getAllUserTitles, getSettings, upsertUserTitle } from './db/repo';
+import { getAllUserTitles, getPersonRatings, getSettings, setPersonRating, upsertUserTitle } from './db/repo';
 import { keyOf, mapLimit, rememberFeatures } from './engine';
 import { parseImport, pickBestMatch, type ImportRow, type ParsedImport } from './importRatings';
 import { tmdb } from './services';
@@ -32,9 +32,10 @@ async function match(row: ImportRow): Promise<TitleSummary | null> {
  * Import rows. Never overwrites something you've already rated in this app; seen/watchlist
  * flags are only added, not removed.
  */
-export async function runImport(parsed: ParsedImport, onProgress: (p: ImportProgress) => void): Promise<ImportResult> {
-  const [existing, settings] = await Promise.all([getAllUserTitles(), getSettings()]);
+export async function runImport(parsed: ParsedImport, onProgress: (p: ImportProgress) => void, personId?: number): Promise<ImportResult> {
+  const [existing, settings, personAll] = await Promise.all([getAllUserTitles(), getSettings(), personId != null ? getPersonRatings() : Promise.resolve([])]);
   const have = new Map(existing.map((u) => [keyOf(u), u]));
+  const theirs = new Map(personAll.filter((r) => r.personId === personId).map((r) => [keyOf(r), r]));
   let imported = 0;
   let alreadyHad = 0;
   let done = 0;
@@ -44,6 +45,19 @@ export async function runImport(parsed: ParsedImport, onProgress: (p: ImportProg
       const hit = await match(row);
       if (!hit) {
         notFound.push(row.year ? `${row.title} (${row.year})` : row.title);
+        return;
+      }
+      if (personId != null) {
+        // Someone added on this phone: only ratings can be kept for them.
+        if (row.rating == null) return;
+        if (theirs.get(keyOf(hit))?.rating != null) {
+          alreadyHad++;
+          return;
+        }
+        const { detail: d } = await tmdb.detail(hit.mediaType, hit.id, settings.availability.region);
+        await rememberFeatures(d);
+        await setPersonRating(personId, hit.mediaType, hit.id, d.title, row.rating, 0);
+        imported++;
         return;
       }
       const cur = have.get(keyOf(hit));
