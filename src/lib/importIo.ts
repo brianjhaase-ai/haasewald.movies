@@ -49,7 +49,7 @@ export async function runImport(parsed: ParsedImport, onProgress: (p: ImportProg
       }
       if (personId != null) {
         // Someone added on this phone: only ratings can be kept for them.
-        if (row.rating == null) return;
+        if (row.rating == null || parsed.kind === 'reviews') return;
         if (theirs.get(keyOf(hit))?.rating != null) {
           alreadyHad++;
           return;
@@ -61,8 +61,16 @@ export async function runImport(parsed: ParsedImport, onProgress: (p: ImportProg
         return;
       }
       const cur = have.get(keyOf(hit));
-      const wantsRating = parsed.kind === 'ratings' && row.rating != null;
-      if (cur && ((wantsRating && cur.rating != null) || (parsed.kind === 'watched' && cur.watched) || (parsed.kind === 'watchlist' && (cur.watchlist || cur.watched)))) {
+      const isReview = parsed.kind === 'reviews';
+      const wantsRating = (parsed.kind === 'ratings' || isReview) && row.rating != null && cur?.rating == null;
+      // A review becomes the private note; an existing note keeps its text and gets the review added once.
+      const curNote = cur?.notes?.trim() ?? '';
+      const note = isReview && row.note && !curNote.includes(row.note) ? (curNote ? `${curNote}\n\n${row.note}` : row.note) : undefined;
+      if (isReview && !note && !wantsRating && cur?.watched) {
+        alreadyHad++;
+        return;
+      }
+      if (cur && !isReview && ((parsed.kind === 'ratings' && row.rating != null && cur.rating != null) || (parsed.kind === 'watched' && cur.watched) || (parsed.kind === 'watchlist' && (cur.watchlist || cur.watched)))) {
         alreadyHad++;
         return;
       }
@@ -74,6 +82,7 @@ export async function runImport(parsed: ParsedImport, onProgress: (p: ImportProg
         year: detail.year,
         ...(parsed.kind === 'watchlist' ? { watchlist: true } : { watched: true, watchlist: false }),
         ...(wantsRating ? { rating: row.rating } : {}),
+        ...(note ? { notes: note } : {}),
         ...(row.date && parsed.kind !== 'watchlist' && !cur?.watchedAt ? { watchedAt: new Date(row.date).toString() === 'Invalid Date' ? undefined : new Date(row.date).toISOString() } : {}),
       });
       imported++;

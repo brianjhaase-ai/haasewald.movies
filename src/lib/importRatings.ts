@@ -10,7 +10,7 @@
  */
 
 export type ImportSource = 'imdb' | 'letterboxd';
-export type ImportKind = 'ratings' | 'watched' | 'watchlist';
+export type ImportKind = 'ratings' | 'watched' | 'watchlist' | 'reviews';
 
 export interface ImportRow {
   imdbId?: string;
@@ -19,6 +19,25 @@ export interface ImportRow {
   mediaType?: 'movie' | 'tv';
   rating?: number; // 1–10
   date?: string;
+  /** Review text (Letterboxd reviews.csv), kept as the title's private note. */
+  note?: string;
+}
+
+/** Letterboxd review text to a plain note: tags removed, paragraphs kept, at most 4,000 characters. */
+export function cleanReview(s: string | undefined): string | undefined {
+  if (!s) return undefined;
+  const t = s
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>\s*<p>/gi, '\n\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;/g, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return t ? t.slice(0, 4000) : undefined;
 }
 
 export interface ParsedImport {
@@ -110,22 +129,26 @@ export function parseImport(text: string): ParsedImport {
     const iName = col('name');
     const iYear = col('year');
     const iRating = col('rating');
-    const iDate = col('date');
+    const iDate = col('watched date') !== -1 ? col('watched date') : col('date');
+    const iReview = col('review');
     const rows: ImportRow[] = [];
     for (const r of body) {
       const title = r[iName]?.trim();
       if (!title) continue;
       const stars = iRating !== -1 ? parseFloat(r[iRating]) : NaN;
+      const note = iReview !== -1 ? cleanReview(r[iReview]) : undefined;
+      if (iReview !== -1 && !note) continue;
       rows.push({
         title,
         year: parseInt(r[iYear], 10) || undefined,
         mediaType: 'movie',
         rating: Number.isFinite(stars) && stars > 0 ? Math.max(1, Math.min(10, Math.round(stars * 2))) : undefined,
-        date: iDate !== -1 ? r[iDate]?.trim() : undefined,
+        date: iDate !== -1 ? r[iDate]?.trim() || undefined : undefined,
+        ...(note ? { note } : {}),
       });
     }
     // Letterboxd uses separate files; guess which one from the columns present.
-    const kind: ImportKind = iRating !== -1 ? 'ratings' : 'watched';
+    const kind: ImportKind = iReview !== -1 ? 'reviews' : iRating !== -1 ? 'ratings' : 'watched';
     return { source: 'letterboxd', kind, rows };
   }
 

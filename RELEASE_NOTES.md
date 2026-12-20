@@ -1,3 +1,8 @@
+Version 2.4.2: Letterboxd reviews come in as notes
+
+- Import now reads Letterboxd reviews.csv: each written review is saved as the title's private note (an existing note is kept and the review added below it), with its rating if the title has none yet.
+- The Import screen lists each Letterboxd file and what it brings in (ratings, every film seen, reviews, watchlist).
+
 Version 2.4.1: Letterboxd checks every time the app opens
 
 - The Letterboxd sync now runs every time the app is opened or brought back (at most once every 5 minutes), instead of every few hours.

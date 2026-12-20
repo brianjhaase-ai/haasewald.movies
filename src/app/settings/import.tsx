@@ -13,6 +13,7 @@ const KIND_LABEL: Record<ParsedImport['kind'], string> = {
   ratings: 'ratings',
   watched: 'movies you’ve watched',
   watchlist: 'watchlist titles',
+  reviews: 'reviews (kept as your notes)',
 };
 
 export default function ImportScreen() {
@@ -94,7 +95,7 @@ export default function ImportScreen() {
         <Text style={T.body}>
           1. On letterboxd.com: <Text style={{ color: C.text, fontWeight: '700' }}>Settings → Data → Export your data</Text>. You get a .zip file.{'\n'}
           2. Open the .zip in your phone’s Files app and extract it.{'\n'}
-          3. Tap <Text style={{ color: C.text, fontWeight: '700' }}>Choose file</Text> and pick <Text style={{ color: C.text, fontWeight: '700' }}>ratings.csv</Text> (or watched.csv / watchlist.csv; import each one you want).
+          3. Tap <Text style={{ color: C.text, fontWeight: '700' }}>Choose file</Text> and pick a file. Import each one you want, one at a time:{'\n'}• <Text style={{ color: C.text, fontWeight: '700' }}>ratings.csv</Text>: star ratings (they teach the app your taste).{'\n'}• <Text style={{ color: C.text, fontWeight: '700' }}>watched.csv</Text>: every film logged as seen, rated or not (kept out of suggestions).{'\n'}• <Text style={{ color: C.text, fontWeight: '700' }}>reviews.csv</Text>: written reviews, saved as private notes on each title.{'\n'}• <Text style={{ color: C.text, fontWeight: '700' }}>watchlist.csv</Text>: your Letterboxd watchlist.
         </Text>
       </Card>
 

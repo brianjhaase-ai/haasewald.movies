@@ -1,4 +1,4 @@
-import { parseCsv, parseImport, pickBestMatch } from '../importRatings';
+import { cleanReview, parseCsv, parseImport, pickBestMatch } from '../importRatings';
 
 describe('CSV parsing', () => {
   test('quotes, commas and newlines inside quotes, BOM, CRLF', () => {
@@ -62,5 +62,28 @@ describe('matching', () => {
   test('year off by one still matches; wrong title does not', () => {
     expect(pickBestMatch(cands, 'Heat', 1996)?.year).toBe(1995);
     expect(pickBestMatch([{ title: 'Other', year: 2000 }], 'Heat', 1995)).toBeUndefined();
+  });
+});
+
+describe('Letterboxd reviews import', () => {
+  test('reviews.csv becomes notes; blank reviews skipped; HTML cleaned', () => {
+    const csv = [
+      'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date',
+      '2026-12-01,Wind River,2017,https://boxd.it/a,4.5,,"Loved the <i>snow</i>.<br/>Second line &amp; more.",,2026-11-30',
+      '2026-12-02,Empty One,2020,https://boxd.it/b,3,,,,2026-12-02',
+      '2026-12-03,No Stars,2019,https://boxd.it/c,,,"Just a note",,',
+    ].join('\n');
+    const p = parseImport(csv);
+    expect(p.source).toBe('letterboxd');
+    expect(p.kind).toBe('reviews');
+    expect(p.rows).toHaveLength(2);
+    expect(p.rows[0]).toMatchObject({ title: 'Wind River', year: 2017, rating: 9, date: '2026-11-30', note: 'Loved the snow.\nSecond line & more.' });
+    expect(p.rows[1]).toMatchObject({ title: 'No Stars', note: 'Just a note' });
+    expect(p.rows[1].rating).toBeUndefined();
+  });
+  test('cleanReview', () => {
+    expect(cleanReview('<p>One</p><p>Two</p>')).toBe('One\n\nTwo');
+    expect(cleanReview('   ')).toBeUndefined();
+    expect(cleanReview(undefined)).toBeUndefined();
   });
 });
