@@ -94,5 +94,5 @@ export function shouldApplyRating(current: number | null | undefined, lastSynced
   return current == null || (lastSynced != null && current === lastSynced);
 }
 
-/** How often the app checks by itself (on opening or coming back to it). */
-export const AUTO_SYNC_EVERY_MS = 3 * 3600_000;
+/** The app checks every time it is opened or brought back, unless it already checked in the last few minutes. */
+export const AUTO_SYNC_EVERY_MS = 5 * 60_000;

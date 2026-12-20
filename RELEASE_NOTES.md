@@ -1,6 +1,10 @@
+Version 2.4.1: Letterboxd checks every time the app opens
+
+- The Letterboxd sync now runs every time the app is opened or brought back (at most once every 5 minutes), instead of every few hours.
+
 Version 2.4.0: Letterboxd stays in sync by itself
 
-- Settings > Import > Keep in sync with Letterboxd: type a Letterboxd username once (no password; the profile must be public). Each new rating logged on Letterboxd then comes into the app by itself when the app opens (checked every few hours), plus a Sync now button. Works for you, or for someone added on this phone (pick them under Import for).
+- Settings > Import > Keep in sync with Letterboxd: type a Letterboxd username once (no password; the profile must be public). Each new rating logged on Letterboxd then comes into the app by itself every time the app is opened or brought back (at most once every 5 minutes), plus a Sync now button. Works for you, or for someone added on this phone (pick them under Import for).
 - Uses the public feed of recent entries (about the last 50), matched by TMDB id; for the full history import ratings.csv once.
 - A rating changed on Letterboxd follows; a rating changed in this app is never overwritten.
 - Android app only.

@@ -61,7 +61,7 @@ export function LetterboxdSync({ personId, personName }: { personId: number | nu
         <>
           <Text style={T.h3}>Linked to letterboxd.com/{link.user}</Text>
           <Text style={[T.small, { marginTop: 4 }]}>
-            New ratings come in by themselves when the app opens (checked every few hours). {when ? `Last checked ${when}.` : ''}
+            New ratings come in by themselves every time the app is opened. {when ? `Last checked ${when}.` : ''}
           </Text>
           {link.error ? (
             <Text style={[T.small, { color: C.danger, marginTop: 6 }]}>{link.error}</Text>
