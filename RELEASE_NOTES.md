@@ -1,3 +1,7 @@
+Version 2.2.4: full 1-10 rating buttons
+
+- The quick-rate screen now offers every rating from 1 to 10 (it used to skip 1 and 3 and start at 2).
+
 Version 2.2.3: Horror for TV
 
 - TV now has a Horror choice in Filters, and Ask understands "scary" or "horror" for TV shows. TMDB (the movie database the app uses) has no Horror category for TV, so the app finds horror shows by their horror tags instead.

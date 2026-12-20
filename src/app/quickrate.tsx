@@ -184,7 +184,7 @@ export default function QuickRate() {
               ) : (
                 <>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
-                    {[2, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
                       <Pressable key={n} onPress={() => rate(t, n)} accessibilityRole="button" accessibilityLabel={`Rate ${n}`} style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: C.card, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' }}>
                         <Text style={{ color: C.text, fontWeight: '700' }}>{n}</Text>
                       </Pressable>
