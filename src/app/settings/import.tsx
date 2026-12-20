@@ -5,6 +5,8 @@ import type { ParsedImport } from '@/lib/importRatings';
 import { pickImportFile, runImport, type ImportResult } from '@/lib/importIo';
 import { Button, Card, Chip, SectionTitle } from '@/ui/components';
 import { getPeople, type Person } from '@/lib/db/repo';
+import { IS_WEB } from '@/lib/platform';
+import { LetterboxdSync } from '@/ui/LetterboxdSync';
 import { C, S, T } from '@/ui/theme';
 
 const KIND_LABEL: Record<ParsedImport['kind'], string> = {
@@ -71,6 +73,13 @@ export default function ImportScreen() {
         </>
       ) : null}
 
+      {!IS_WEB ? (
+        <>
+          <SectionTitle>Keep in sync with Letterboxd</SectionTitle>
+          <LetterboxdSync key={forId ?? 'me'} personId={forId} personName={forName} />
+        </>
+      ) : null}
+
       <SectionTitle>From IMDb</SectionTitle>
       <Card>
         <Text style={T.body}>
@@ -80,7 +89,7 @@ export default function ImportScreen() {
         </Text>
       </Card>
 
-      <SectionTitle>From Letterboxd</SectionTitle>
+      <SectionTitle>Full history from Letterboxd (once)</SectionTitle>
       <Card>
         <Text style={T.body}>
           1. On letterboxd.com: <Text style={{ color: C.text, fontWeight: '700' }}>Settings → Data → Export your data</Text>. You get a .zip file.{'\n'}

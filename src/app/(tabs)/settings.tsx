@@ -95,7 +95,7 @@ export default function Settings() {
       <Item icon="time-outline" title="Leaving Soon" sub="Watchlist titles about to leave your services" onPress={() => router.push('/leaving')} />
       <Item icon="person-circle-outline" title="Taste Profile" sub="See and correct what the app has learned" onPress={() => router.push('/settings/profile')} />
       <Item icon="eye-outline" title="Mark What You’ve Seen" sub="Quickly mark and rate movies you’ve watched" onPress={() => router.push('/quickrate')} />
-      <Item icon="cloud-upload-outline" title="Import from IMDb or Letterboxd" sub="Bring in ratings, watched and watchlist" onPress={() => router.push('/settings/import')} />
+      <Item icon="cloud-upload-outline" title="Import from IMDb or Letterboxd" sub="Bring in ratings, or keep Letterboxd in sync" onPress={() => router.push('/settings/import')} />
 
       <SectionTitle>Recommendations</SectionTitle>
       <Item icon="options-outline" title="Recommendation Weights" sub="How much each factor counts" onPress={() => router.push('/settings/weights')} />

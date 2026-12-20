@@ -33,6 +33,18 @@ export interface AppSettings {
   autoBackup: { dir: string; dirName: string; last: string | null; error: string | null } | null;
   /** When the weekly "New on your services" notice on Home was last dismissed. */
   newNoticeDismissed: string | null;
+  /** Letterboxd accounts kept in sync, keyed 'me' or 'p<personId>' for someone added on this phone. */
+  letterboxd: Record<string, LetterboxdLink>;
+}
+
+export interface LetterboxdLink {
+  user: string;
+  last: string | null;
+  error: string | null;
+  /** Last result in words ("2 new ratings"). */
+  summary?: string | null;
+  /** Rating each title got from the last sync (key → 1–10), so a rating changed in the app is never overwritten. */
+  synced: Record<string, number>;
 }
 
 export interface HouseholdSettings {
@@ -67,6 +79,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pendingLeave: null,
   autoBackup: null,
   newNoticeDismissed: null,
+  letterboxd: {},
 };
 
 let settingsCache: AppSettings | null = null;
@@ -92,7 +105,7 @@ export async function getSettings(): Promise<AppSettings> {
   return s;
 }
 
-const QUIET_KEYS = new Set(['household', 'pendingLeave', 'quickrateHidden', 'autoBackup', 'newNoticeDismissed']);
+const QUIET_KEYS = new Set(['household', 'pendingLeave', 'quickrateHidden', 'autoBackup', 'newNoticeDismissed', 'letterboxd']);
 
 export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
   const db = await getDb();

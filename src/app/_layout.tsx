@@ -13,6 +13,7 @@ import { getSettings } from '@/lib/db/repo';
 import { backfillFeatures, warmPick } from '@/lib/engine';
 import { adoptDefaultKeys, publishDefaultKeys } from '@/lib/household/defaultKeys';
 import { startHouseholdAutoSync } from '@/lib/household/syncIo';
+import { startLetterboxdAutoSync } from '@/lib/letterboxdIo';
 import { getSecret } from '@/lib/secrets';
 import { F, FONT_FILES } from '@/ui/fonts';
 import { C, T } from '@/ui/theme';
@@ -60,6 +61,7 @@ export default function RootLayout() {
             pruneCache().catch(() => {});
             backfillFeatures().catch(() => {});
             startHouseholdAutoSync();
+            startLetterboxdAutoSync();
             publishDefaultKeys().catch(() => {});
             runAutoBackup().catch(() => {});
           }, 4000);
