@@ -142,24 +142,17 @@ export default function Pick() {
   useEffect(() => {
     indexRef.current = index;
   }, [index]);
-  const skipsSinceAi = useRef(0);
   // Claude answers and its automatic re-sort is off: say a tap costs a little.
   const [paidTap, setPaidTap] = useState(false);
   useEffect(() => {
-    void getSettings().then(async (s) => setPaidTap(!s.aiAutoSort && !!(await claudeKey(s)))).catch(() => {});
+    void getSettings().then(async (s) => setPaidTap(!!(await claudeKey(s)))).catch(() => {});
   }, []);
   const autoBusy = useRef(false);
 
   const note = (action: PickNote['action'], reasons?: string[]) => {
     if (!t) return;
     notes.current.push({ title: t.detail.title, genres: t.detail.genres.map((g) => g.name), action, reasons });
-    if (action === 'saved') return;
-    // Every 3 skips the AI quietly re-sorts what comes next, while you look at the next pick.
-    skipsSinceAi.current += 1;
-    if (skipsSinceAi.current >= 3 && !aiBusy && !autoBusy.current) {
-      skipsSinceAi.current = 0;
-      void autoAssist();
-    }
+    // The AI sorts once when Pick opens; after that it reshuffles only when you tap Help me choose.
   };
 
   /** Puts the AI's picks at position `at` (the rest keep their order) and remembers its reasons. */
@@ -198,6 +191,14 @@ export default function Pick() {
       autoBusy.current = false;
     }
   }
+  // As soon as the first picks are in, the AI sorts what comes after the one on screen (once per list).
+  const openedGen = useRef(-1);
+  useEffect(() => {
+    if (list.length < 3 || openedGen.current === cur.current.gen || autoBusy.current || aiBusy) return;
+    openedGen.current = cur.current.gen;
+    void autoAssist();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list.length]);
 
   async function helpMeChoose() {
     if (aiBusy || !t) return;
@@ -214,7 +215,6 @@ export default function Pick() {
         setFlash('The AI couldn’t choose this time. Keep going and try again.');
         return;
       }
-      skipsSinceAi.current = 0;
       applyPicks(r.picks, indexRef.current);
       setAskWhy(false);
       setFlash(r.intro || `The AI’s top ${r.picks.length} for tonight are next.`);
@@ -314,7 +314,7 @@ export default function Pick() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 }}>
           <Chip label={aiBusy ? 'Thinking…' : 'Help me choose'} icon="sparkles-outline" selected={!!aiBusy} onPress={() => void helpMeChoose()} />
           <Text style={[T.small, { flex: 1 }]} numberOfLines={2}>
-            {aiBusy ?? (paidTap ? 'Each tap asks Claude (about 2¢).' : 'The AI also re-sorts what’s next after every 3 skips.')}
+            {aiBusy ?? (paidTap ? 'Each tap asks Claude (about 2¢) to reshuffle the next 25.' : 'Tap to have the AI reshuffle the next 25.')}
           </Text>
         </View>
       ) : null}

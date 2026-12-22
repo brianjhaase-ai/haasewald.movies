@@ -137,8 +137,8 @@ export default function Settings() {
               {d.settings.aiProvider !== 'phone' ? (
                 <>
                   <ToggleRow
-                    label="Claude re-sorts Pick for tonight after 3 skips"
-                    help={d.settings.aiAutoSort ? 'On: happens by itself, about 2¢ each time.' : 'Off: Claude is only asked when you tap Help me choose. Search is always free.'}
+                    label="Claude sorts Pick for tonight when it opens"
+                    help={d.settings.aiAutoSort ? 'On: once each time Pick opens, about 2¢ on Sonnet. Tap Help me choose for another reshuffle.' : 'Off: Claude is only asked when you tap Help me choose. Search is always free.'}
                     value={d.settings.aiAutoSort}
                     onChange={(v) => updateSettings({ aiAutoSort: v })}
                   />
