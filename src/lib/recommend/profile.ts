@@ -267,32 +267,62 @@ export function combineProfiles(a: Profile, b: Profile): Profile {
 }
 
 /** Joint taste for several people: what you all like, and nothing any of you dislikes. */
+/**
+ * One profile for several people watching together.
+ * - Anyone's strong dislike (below -0.3) vetoes a feature for the group.
+ * - Otherwise a feature counts at the average of the people who have an opinion on it, a little
+ *   weaker when fewer of them do. (Averaging in zeros for people with no opinion used to wash out
+ *   whatever was distinctive about each person, leaving only bland, middle-of-the-road picks.)
+ * - Each person's favourites take turns at the front of `liked`, so "titles like ones you loved"
+ *   draws on everyone, not mostly on the first person.
+ * - Runtime and year ranges cover everyone's.
+ */
 export function combineMany(profiles: Profile[]): Profile {
   if (profiles.length === 1) return profiles[0];
+  const n = profiles.length;
   const features: Record<string, FeatureStat> = {};
   const keys = new Set(profiles.flatMap((p) => Object.keys(p.features)));
   for (const k of keys) {
     const fs = profiles.map((p) => p.features[k]);
-    const es = fs.map((f) => f?.effective ?? 0);
-    const min = Math.min(...es);
-    const avg = es.reduce((a, b) => a + b, 0) / es.length;
+    const known = fs.filter((f): f is FeatureStat => !!f && f.effective !== 0);
+    const es = known.map((f) => f.effective);
+    const min = es.length ? Math.min(...es) : 0;
+    const avgKnown = es.length ? es.reduce((a, b) => a + b, 0) / es.length : 0;
+    const coverage = known.length / n;
     features[k] = {
       feature: k,
-      learned: fs.reduce((a, f) => a + (f?.learned ?? 0), 0) / fs.length,
-      effective: min < -0.3 ? min : avg,
+      learned: fs.reduce((a, f) => a + (f?.learned ?? 0), 0) / n,
+      effective: min < -0.3 ? min : avgKnown * (0.6 + 0.4 * coverage),
       support: fs.reduce((a, f) => a + (f?.support ?? 0), 0),
       positive: fs.flatMap((f) => f?.positive ?? []),
       negative: fs.flatMap((f) => f?.negative ?? []),
     };
   }
+  // Round-robin each person's favourites (best first), then everyone else's liked titles by strength.
+  const seen = new Set<string>();
+  const liked: RatedRef[] = [];
+  const lists = profiles.map((p) => [...p.liked].sort((x, y) => y.signal - x.signal));
+  for (let i = 0; lists.some((l) => i < l.length); i++) {
+    for (const l of lists) {
+      const r = l[i];
+      if (r && !seen.has(r.key)) {
+        seen.add(r.key);
+        liked.push(r);
+      }
+    }
+  }
   const uniq = (xs: RatedRef[]) => [...new Map(xs.map((x) => [x.key, x])).values()];
+  const span = (rs: ([number, number] | undefined)[]): [number, number] | undefined => {
+    const got = rs.filter((r): r is [number, number] => !!r);
+    return got.length ? [Math.min(...got.map((r) => r[0])), Math.max(...got.map((r) => r[1]))] : undefined;
+  };
   return {
     features,
-    liked: uniq(profiles.flatMap((p) => p.liked)).sort((x, y) => y.signal - x.signal),
+    liked,
     disliked: uniq(profiles.flatMap((p) => p.disliked)),
     feedbackCount: profiles.reduce((a, p) => a + p.feedbackCount, 0),
-    runtimeRange: profiles.find((p) => p.runtimeRange)?.runtimeRange,
-    yearRange: profiles.find((p) => p.yearRange)?.yearRange,
+    runtimeRange: span(profiles.map((p) => p.runtimeRange)),
+    yearRange: span(profiles.map((p) => p.yearRange)),
     avoid: [...new Map(profiles.flatMap((p) => p.avoid).map((x) => [x.trait, x])).values()],
   };
 }

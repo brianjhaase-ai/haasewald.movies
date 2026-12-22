@@ -1153,6 +1153,8 @@ export async function pickRound(
   const step = fav.length ? 1 : 3;
   const paged = [
     runSearch(base, { pages: step, startPage: o.page, profile }),
+    // Not only what's popular this week: well-loved films with plenty of votes, best rated first.
+    runSearch({ ...base, sort: 'tmdb_rating', minVotes: Math.max(base.minVotes ?? 0, 800) }, { pages: step, startPage: o.page, profile }),
     ...fav.map((g) => runSearch({ ...base, genreIds: [g] }, { pages: step, startPage: o.page, profile })),
   ];
   // Titles like your highest-rated ones (first round only; TMDB's own "if you liked this").

@@ -2,6 +2,8 @@ Version 2.5.0: tell the app a service doesn't work for you
 
 - "Not for me" (on a title and in Pick for tonight) now lists the services the title is on, e.g. "Hoopla doesn't work for me". Tick one and nothing on that service is suggested again. Ticking only a service doesn't mark the title itself as not for you.
 - Settings > Streaming services lists the services you turned off; tap one to allow it again.
+- Picking for several people no longer washes out each person's taste: a taste only one of you has (say, superhero films) now counts instead of being averaged away, while anyone's strong dislike still rules a title out. Each person's favourites take turns driving "titles like ones you loved", and runtimes cover everyone's.
+- Pick for tonight now also draws on well-loved, highly rated films, not only on what's popular this week.
 
 Version 2.4.2: Letterboxd reviews come in as notes
 
