@@ -191,11 +191,13 @@ export default function Pick() {
       autoBusy.current = false;
     }
   }
-  // As soon as the first picks are in, the AI sorts what comes after the one on screen (once per list).
-  const openedGen = useRef(-1);
+  // As soon as the first picks are in, the AI sorts what comes after the one on screen: once per
+  // visit to Pick. Changing Movies/TV, length or who's watching afterwards doesn't ask again
+  // (Help me choose does).
+  const openedOnce = useRef(false);
   useEffect(() => {
-    if (list.length < 3 || openedGen.current === cur.current.gen || autoBusy.current || aiBusy) return;
-    openedGen.current = cur.current.gen;
+    if (list.length < 3 || openedOnce.current || autoBusy.current || aiBusy) return;
+    openedOnce.current = true;
     void autoAssist();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.length]);

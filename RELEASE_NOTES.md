@@ -4,7 +4,7 @@ Version 2.5.0: tell the app a service doesn't work for you
 - Settings > Streaming services lists the services you turned off; tap one to allow it again.
 - Picking for several people no longer washes out each person's taste: a taste only one of you has (say, superhero films) now counts instead of being averaged away, while anyone's strong dislike still rules a title out. Each person's favourites take turns driving "titles like ones you loved", and runtimes cover everyone's.
 - Pick for tonight now also draws on well-loved, highly rated films, not only on what's popular this week.
-- Pick for tonight: Claude sorts the picks once, as soon as Pick opens (about 2¢ on Sonnet), while you look at the first one. After that, tap Help me choose whenever you want Claude to reshuffle the next 25. The automatic re-sort after every 3 skips is gone. The Settings switch is on by default; without a saved Anthropic key the phone's free AI does it.
+- Pick for tonight: Claude sorts the picks once per visit, as soon as Pick opens (about 2¢ on Sonnet), while you look at the first one. After that, tap Help me choose whenever you want Claude to reshuffle the next 25. The automatic re-sort after every 3 skips is gone. The Settings switch is on by default; without a saved Anthropic key the phone's free AI does it.
 
 Version 2.4.2: Letterboxd reviews come in as notes
 
