@@ -143,6 +143,13 @@ export interface AvailabilityPrefs {
   includeBuy: boolean;
   /** Treat "X Amazon Channel" as included if you subscribe to X standalone. */
   channelEquivalence: boolean;
+  /** Services you said don't work for you (e.g. a library app you can't sign up for): never suggested. */
+  blockedServices?: BlockedService[];
+}
+
+export interface BlockedService {
+  providerId: number;
+  name: string;
 }
 
 // ---------- User data ----------

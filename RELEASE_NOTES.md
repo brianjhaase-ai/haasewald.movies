@@ -1,3 +1,8 @@
+Version 2.5.0: tell the app a service doesn't work for you
+
+- "Not for me" (on a title and in Pick for tonight) now lists the services the title is on, e.g. "Hoopla doesn't work for me". Tick one and nothing on that service is suggested again. Ticking only a service doesn't mark the title itself as not for you.
+- Settings > Streaming services lists the services you turned off; tap one to allow it again.
+
 Version 2.4.2: Letterboxd reviews come in as notes
 
 - Import now reads Letterboxd reviews.csv: each written review is saved as the title's private note (an existing note is kept and the review added below it), with its rating if the title has none yet.

@@ -6,7 +6,8 @@ import React, { useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { imageUrl } from '@/lib/api/tmdb';
-import { upsertUserTitle, type UserTitlePatch } from '@/lib/db/repo';
+import { blockServices, upsertUserTitle, type UserTitlePatch } from '@/lib/db/repo';
+import { blockableServices } from '@/lib/availability';
 import { getEpisodesSeen } from '@/lib/db/repo';
 import { blockedTrait, enrich, getTitle, languageOk, loadCtx, rememberFeatures, setSeen, type TitleBundle } from '@/lib/engine';
 import { epLabel, showProgress } from '@/lib/episodes';
@@ -142,9 +143,13 @@ export default function TitleScreen() {
           <Card style={{ marginTop: 12 }}>
             <NotForMeReasons
               initial={u?.tags ?? []}
+              services={blockableServices(b.availability)}
               onCancel={() => setAskWhy(false)}
-              onDone={(reasons) => {
+              onDone={(reasons, blocked) => {
                 setAskWhy(false);
+                if (blocked.length) void blockServices(blocked);
+                // Only a service ticked: the title itself is fine, it just can't be watched there.
+                if (blocked.length && !reasons.length) return;
                 void patch({ notInterested: true, watchlist: false, ...(reasons.length ? { tags: Array.from(new Set([...(u?.tags ?? []), ...reasons])) } : {}) });
               }}
             />

@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from './Text';
 import { imageUrl } from '@/lib/api/tmdb';
-import { getSettings, getSubscriptions, setSubscribed, updateSettings } from '@/lib/db/repo';
+import { getSettings, getSubscriptions, setSubscribed, unblockService, updateSettings } from '@/lib/db/repo';
 import { POPULAR_FAMILIES, displayServiceName, familyKey, isChannelProvider, isUsualService } from '@/lib/providers';
 import { tmdb } from '@/lib/services';
 import type { Subscription } from '@/lib/types';
@@ -128,6 +128,20 @@ export function ServicesEditor({ compact, preselect }: { compact?: boolean; pres
           onChange={(v) => setPref({ channelEquivalence: v })}
         />
       </Card>
+
+      {prefs.blockedServices?.length ? (
+        <>
+          <SectionTitle>Services that don’t work for me</SectionTitle>
+          <Card>
+            <Text style={T.small}>Nothing on these is suggested. Tap one to allow it again.</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+              {prefs.blockedServices.map((b) => (
+                <Chip key={b.providerId} label={`${b.name}  ✕`} selected color={C.danger} onPress={() => unblockService(b.providerId)} />
+              ))}
+            </View>
+          </Card>
+        </>
+      ) : null}
 
       <SectionTitle>My services ({subs.length})</SectionTitle>
       {subs.length === 0 && <Text style={[T.small, { marginBottom: 8 }]}>Tap services below to add them.</Text>}

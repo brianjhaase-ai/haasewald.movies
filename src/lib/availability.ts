@@ -3,6 +3,7 @@ import type {
   AvailabilityClass,
   AvailabilityPrefs,
   AvailabilitySummary,
+  BlockedService,
   ClassifiedOffer,
   ProviderOffer,
   RawAvailability,
@@ -16,7 +17,36 @@ export const DEFAULT_AVAILABILITY_PREFS: AvailabilityPrefs = {
   includeRent: false,
   includeBuy: false,
   channelEquivalence: true,
+  blockedServices: [],
 };
+
+/** True when an offer is on a service you said doesn't work for you (same id, or the same service name). */
+export function isBlockedOffer(o: { providerId: number; providerName: string }, blocked: BlockedService[] | undefined): boolean {
+  if (!blocked?.length) return false;
+  const name = displayServiceName(o.providerName).toLowerCase();
+  return blocked.some((b) => b.providerId === o.providerId || displayServiceName(b.name).toLowerCase() === name);
+}
+
+/** The blocked list with these services added (no duplicates). */
+export function withBlocked(blocked: BlockedService[] | undefined, add: BlockedService[]): BlockedService[] {
+  const out = [...(blocked ?? [])];
+  for (const a of add) if (!isBlockedOffer({ providerId: a.providerId, providerName: a.name }, out)) out.push({ providerId: a.providerId, name: displayServiceName(a.name) });
+  return out;
+}
+
+/**
+ * Services a title is offered on that you could say don't work for you: free, add-on and paid
+ * offers that aren't yours (yours are already in your services list), one per service.
+ */
+export function blockableServices(summary: Pick<AvailabilitySummary, 'offers'> | null | undefined): BlockedService[] {
+  const out: BlockedService[] = [];
+  for (const o of summary?.offers ?? []) {
+    if (o.cls === 'included' || o.cls === 'rent' || o.cls === 'buy') continue;
+    const name = displayServiceName(o.providerName);
+    if (!out.some((x) => x.providerId === o.providerId || x.name.toLowerCase() === name.toLowerCase())) out.push({ providerId: o.providerId, name });
+  }
+  return out;
+}
 
 /** Lower = better for the viewer. */
 export const CLASS_RANK: Record<AvailabilityClass, number> = {
@@ -129,6 +159,8 @@ export function summarizeAvailability(
   subs: Subscription[],
   prefs: AvailabilityPrefs,
 ): AvailabilitySummary {
+  // Services you said don't work for you are left out everywhere, as if they didn't carry the title.
+  if (raw && prefs.blockedServices?.length) raw = { ...raw, offers: raw.offers.filter((o) => !isBlockedOffer(o, prefs.blockedServices)) };
   if (!raw || raw.offers.length === 0) {
     return {
       best: 'unknown',

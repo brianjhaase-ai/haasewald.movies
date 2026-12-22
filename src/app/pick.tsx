@@ -6,9 +6,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Text } from '@/ui/Text';
 import { imageUrl } from '@/lib/api/tmdb';
-import { getPeople, getSettings, getUserTitle, upsertUserTitle } from '@/lib/db/repo';
+import { blockServices, getPeople, getSettings, getUserTitle, upsertUserTitle } from '@/lib/db/repo';
+import { allowedClasses, blockableServices, isBlockedOffer } from '@/lib/availability';
 import { HOME_MIN_SCORE, PICK_TIERS, diversify, soloOrder, loadCtx, othersSaw, pickRound, profileFor, rememberFeatures, setSeen, sortResults, type ForWhom, type ScoredTitle } from '@/lib/engine';
-import type { MediaType } from '@/lib/types';
+import type { BlockedService, MediaType } from '@/lib/types';
 import { Chip, Empty, ErrorBox, Loading, ProviderBadge, PublicRatings, ScoreBadge, openTitle } from '@/ui/components';
 import { useAsync } from '@/ui/hooks';
 import { C, S, T } from '@/ui/theme';
@@ -248,8 +249,22 @@ export default function Pick() {
       await upsertUserTitle(t!.detail.mediaType, t!.detail.id, { title: t!.detail.title, posterPath: t!.detail.posterPath, year: t!.detail.year, skipped: true });
     }).then(() => next());
   // "Not for me": a real dislike (unlike "Not tonight"). Optional reasons teach it what to avoid.
-  const notForMe = (reasons: string[] = []) =>
+  /** Save the blocked services and drop later picks that could only be watched on them. */
+  const blockAndPrune = async (blocked: BlockedService[]) => {
+    await blockServices(blocked);
+    const allowed = allowedClasses((await getSettings()).availability);
+    setList((l) => l.filter((x, i) => i <= index || x.availability.offers.some((o) => allowed.has(o.cls) && !isBlockedOffer(o, blocked))));
+  };
+  const notForMe = (reasons: string[] = [], blocked: BlockedService[] = []) =>
+    blocked.length && !reasons.length
+      ? // Only a service ticked: the title is fine, it just can't be watched there.
+        remember(() => blockAndPrune(blocked)).then(() =>
+          next(`Got it. Nothing on ${blocked.map((b) => b.name).join(' or ')} will be suggested again (Settings → Streaming services to undo).`),
+        )
+      : notForMeTitle(reasons, blocked);
+  const notForMeTitle = (reasons: string[], blocked: BlockedService[]) =>
     remember(async () => {
+      if (blocked.length) await blockAndPrune(blocked);
       note('not-for-me', reasons);
       const prev = (await getUserTitle(t!.detail.mediaType, t!.detail.id))?.tags ?? [];
       await upsertUserTitle(t!.detail.mediaType, t!.detail.id, {
@@ -357,7 +372,7 @@ export default function Pick() {
           </View>
           {askWhy ? (
             <View style={{ padding: 14, borderTopWidth: 1, borderTopColor: C.border }}>
-              <NotForMeReasons onDone={(r) => notForMe(r)} onCancel={() => setAskWhy(false)} />
+              <NotForMeReasons services={blockableServices(t.availability)} onDone={(r, blocked) => (blocked.length ? notForMe(r, blocked) : notForMe(r))} onCancel={() => setAskWhy(false)} />
             </View>
           ) : null}
           <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.border }}>

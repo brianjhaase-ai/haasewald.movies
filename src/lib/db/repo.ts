@@ -1,9 +1,9 @@
-import { DEFAULT_AVAILABILITY_PREFS } from '../availability';
+import { DEFAULT_AVAILABILITY_PREFS, withBlocked } from '../availability';
 import type { FeatureVec } from '../recommend/features';
 import type { FeatureOverride } from '../recommend/profile';
 import { DEFAULT_WEIGHTS, type ScoreWeights } from '../recommend/score';
 import type { SearchCriteria } from '../search/criteria';
-import type { AvailabilityPrefs, MediaType, Subscription, UserTitle } from '../types';
+import type { AvailabilityPrefs, BlockedService, MediaType, Subscription, UserTitle } from '../types';
 import { emitChange } from '../events';
 import { getDb } from './index';
 
@@ -126,6 +126,19 @@ export function invalidateSettingsCache() {
 }
 
 // ---------------- Subscriptions ----------------
+
+/** Say these services don't work for you: nothing on them is suggested any more. */
+export async function blockServices(add: BlockedService[]): Promise<void> {
+  if (!add.length) return;
+  const a = (await getSettings()).availability;
+  await updateSettings({ availability: { ...a, blockedServices: withBlocked(a.blockedServices, add) } });
+}
+
+/** Allow a service again. */
+export async function unblockService(providerId: number): Promise<void> {
+  const a = (await getSettings()).availability;
+  await updateSettings({ availability: { ...a, blockedServices: (a.blockedServices ?? []).filter((b) => b.providerId !== providerId) } });
+}
 
 export async function getSubscriptions(): Promise<Subscription[]> {
   const db = await getDb();

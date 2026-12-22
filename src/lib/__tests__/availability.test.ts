@@ -249,3 +249,34 @@ describe('new on your services (Streaming Availability changes)', () => {
     expect(parseChanges(null)).toEqual([]);
   });
 });
+
+describe('services that do not work for you', () => {
+  const { summarizeAvailability, blockableServices, withBlocked, isBlockedOffer, DEFAULT_AVAILABILITY_PREFS } = jest.requireActual('../availability');
+  const raw = {
+    source: 'tmdb-justwatch' as const,
+    region: 'US',
+    fetchedAt: 1,
+    pageLink: null,
+    offers: [
+      { providerId: 212, providerName: 'Hoopla', monetization: 'free' as const, logoPath: null },
+      { providerId: 73, providerName: 'Tubi TV', monetization: 'ads' as const, logoPath: null },
+      { providerId: 2, providerName: 'Apple TV', monetization: 'rent' as const, logoPath: null },
+    ],
+  };
+  test('a blocked service disappears from the title', () => {
+    const prefs = { ...DEFAULT_AVAILABILITY_PREFS, includeFreeAds: true, blockedServices: [{ providerId: 212, name: 'Hoopla' }] };
+    const s = summarizeAvailability(raw, [], prefs);
+    expect(s.offers.map((o: { providerName: string }) => o.providerName)).toEqual(['Tubi TV', 'Apple TV']);
+  });
+  test('all sources blocked leaves nothing to watch', () => {
+    const prefs = { ...DEFAULT_AVAILABILITY_PREFS, blockedServices: withBlocked([], [{ providerId: 212, name: 'Hoopla' }, { providerId: 73, name: 'Tubi TV' }, { providerId: 2, name: 'Apple TV' }]) };
+    expect(summarizeAvailability(raw, [], prefs).best).toBe('unknown');
+  });
+  test('blockable services skip rentals and your own; duplicates merged; matched by name too', () => {
+    const s = summarizeAvailability(raw, [], { ...DEFAULT_AVAILABILITY_PREFS, includeFreeAds: true });
+    expect(blockableServices(s).map((b: { name: string }) => b.name)).toEqual(['Hoopla', 'Tubi TV']);
+    expect(withBlocked([{ providerId: 212, name: 'Hoopla' }], [{ providerId: 212, name: 'Hoopla' }])).toHaveLength(1);
+    expect(isBlockedOffer({ providerId: 999, providerName: 'Hoopla' }, [{ providerId: 212, name: 'Hoopla' }])).toBe(true);
+    expect(isBlockedOffer({ providerId: 73, providerName: 'Tubi TV' }, [])).toBe(false);
+  });
+});
