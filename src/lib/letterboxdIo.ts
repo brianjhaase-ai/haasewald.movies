@@ -2,6 +2,7 @@ import { AppState } from 'react-native';
 import { getAllUserTitles, getPersonRatings, getPeople, getSettings, setPersonRating, updateSettings, upsertUserTitle, type LetterboxdLink } from './db/repo';
 import { keyOf, rememberFeatures } from './engine';
 import { AUTO_SYNC_EVERY_MS, feedUrl, parseFeed, shouldApplyRating, type LetterboxdEntry } from './letterboxd';
+import { batchChanges } from './events';
 import { IS_WEB } from './platform';
 import { tmdb } from './services';
 
@@ -48,7 +49,7 @@ const running = new Map<string, Promise<string>>();
 export function syncLetterboxd(target: LetterboxdTarget): Promise<string> {
   const cur = running.get(target);
   if (cur) return cur;
-  const p = doSync(target).finally(() => running.delete(target));
+  const p = batchChanges(() => doSync(target)).finally(() => running.delete(target));
   running.set(target, p);
   return p;
 }

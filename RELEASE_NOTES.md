@@ -1,3 +1,9 @@
+Version 2.5.1: faster and lighter
+
+- Family members' ratings count in group picks sooner: when their ratings arrive, this phone fetches the film details it needs right away (up to 200 at a time) instead of 40 per app start.
+- Big imports and Letterboxd syncs no longer make the app recalculate everyone's tastes after every single title; it happens once at the end.
+- Household sharing stops re-uploading your ratings every couple of minutes when nothing changed (still refreshed twice a day), which saves mobile data.
+
 Version 2.5.0: tell the app a service doesn't work for you
 
 - "Not for me" (on a title and in Pick for tonight) now lists the services the title is on, e.g. "Hoopla doesn't work for me". Tick one and nothing on that service is suggested again. Ticking only a service doesn't mark the title itself as not for you.

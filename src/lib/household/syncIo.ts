@@ -8,6 +8,7 @@ import { AppState } from 'react-native';
 import type { MediaType } from '../types';
 import { applyRemoteMembers, getAllUserTitles, getSettings, getSubscriptions, removeRemotePeople, setSubscribed, updateSettings, upsertUserTitle, type HouseholdSettings } from '../db/repo';
 import { emitChange, onChange } from '../events';
+import { backfillFeatures } from '../engine';
 import { fb, firebaseConfig, myUid, type FirebaseConfig } from './firebase';
 import { decodeSnapshot, encodeSnapshot, familyServices, newHouseholdCode, parseRemoteWatchlist, planWatchlistMerge, parsePoll, POLL_MAX, pollItem, previousSelf, remoteWatchItem, staleSelfEntries, type Poll, visibleMembers, wlKey, type SharedItem, type SharedService } from './model';
 
@@ -34,10 +35,19 @@ function cfgOrThrow(): FirebaseConfig {
   return cfg;
 }
 
-async function writeMe(cfg: FirebaseConfig, code: string, name: string): Promise<string> {
+// What this phone last uploaded, so an unchanged snapshot isn't sent again every couple of minutes
+// (with 1,000+ titles that's ~100 KB a time). Still re-sent twice a day so others see you're active.
+let lastWrite: { path: string; name: string; snap: string; at: number } | null = null;
+const REWRITE_MS = 12 * 3600_000;
+
+async function writeMe(cfg: FirebaseConfig, code: string, name: string, force = false): Promise<string> {
   const uid = await myUid(cfg);
   const snap = encodeSnapshot(await getAllUserTitles(), await getSubscriptions());
-  await fb.put(cfg, `${base(code)}/m/${uid}`, { name: name.slice(0, 40), t: Date.now(), snap });
+  const path = `${base(code)}/m/${uid}`;
+  const n = name.slice(0, 40);
+  if (!force && lastWrite && lastWrite.path === path && lastWrite.name === n && lastWrite.snap === snap && Date.now() - lastWrite.at < REWRITE_MS) return uid;
+  await fb.put(cfg, path, { name: n, t: Date.now(), snap });
+  lastWrite = { path, name: n, snap, at: Date.now() };
   return uid;
 }
 
@@ -216,7 +226,11 @@ async function doSync(): Promise<void> {
     for (const k of plan.pushRemote) watchlistBy[k] = hh.myName;
     await save({ watchlistBy, knownWatchlist: plan.known, lastSync: new Date().toISOString(), lastError: null });
     // Only tell the screens to refresh when the others' data or the watchlist actually changed.
-    if (changed) emitChange('profile');
+    if (changed) {
+      emitChange('profile');
+      // Others' titles need their details on this phone before their tastes count in group picks.
+      backfillFeatures(200).catch(() => {});
+    }
     if (plan.addLocal.length || plan.removeLocal.length) emitChange('user');
   } catch (e) {
     await save({ lastError: (e as Error).message }).catch(() => {});

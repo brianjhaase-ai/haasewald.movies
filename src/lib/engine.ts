@@ -15,7 +15,7 @@ import {
   upsertUserTitle,
   type AppSettings,
 } from './db/repo';
-import { onChange } from './events';
+import { emitChange, onChange } from './events';
 import { displayServiceName } from './providers';
 import { familyRating } from './household/model';
 import { isSeen } from './seen';
@@ -213,8 +213,22 @@ export async function loadCtx(): Promise<Ctx> {
   return ctx;
 }
 
-/** Make sure every title you've given feedback on has stored features (e.g. after a restore). */
-export async function backfillFeatures(max = 40): Promise<number> {
+let backfilling: Promise<number> | null = null;
+
+/**
+ * Make sure every title you, or anyone in the household, has rated has stored features (after a
+ * restore, or when someone's ratings arrive from their phone): without them those ratings can't
+ * shape a taste profile. One run at a time.
+ */
+export function backfillFeatures(max = 150): Promise<number> {
+  if (backfilling) return backfilling;
+  backfilling = doBackfill(max).finally(() => {
+    backfilling = null;
+  });
+  return backfilling;
+}
+
+async function doBackfill(max: number): Promise<number> {
   const [users, feats, settings, others] = await Promise.all([getAllUserTitles(), getAllTitleFeatures(), getSettings(), getPersonRatings()]);
   const all = [...users, ...others.map((r) => ({ mediaType: r.mediaType, id: r.id }))];
   // Missing, or saved by an older version (before content ratings and the newer traits).
@@ -228,7 +242,11 @@ export async function backfillFeatures(max = 40): Promise<number> {
       // skip; will retry next time
     }
   });
-  if (missing.length) ctxCache = null;
+  if (missing.length) {
+    ctxCache = null;
+    ctxGen++;
+    emitChange('profile');
+  }
   return missing.length;
 }
 

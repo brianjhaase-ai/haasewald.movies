@@ -1,4 +1,5 @@
 import { pickTextFile } from './pickFile';
+import { batchChanges } from './events';
 import { getAllUserTitles, getPersonRatings, getSettings, setPersonRating, upsertUserTitle } from './db/repo';
 import { keyOf, mapLimit, rememberFeatures } from './engine';
 import { parseImport, pickBestMatch, type ImportRow, type ParsedImport } from './importRatings';
@@ -32,7 +33,11 @@ async function match(row: ImportRow): Promise<TitleSummary | null> {
  * Import rows. Never overwrites something you've already rated in this app; seen/watchlist
  * flags are only added, not removed.
  */
-export async function runImport(parsed: ParsedImport, onProgress: (p: ImportProgress) => void, personId?: number): Promise<ImportResult> {
+export function runImport(parsed: ParsedImport, onProgress: (p: ImportProgress) => void, personId?: number): Promise<ImportResult> {
+  return batchChanges(() => importRows(parsed, onProgress, personId));
+}
+
+async function importRows(parsed: ParsedImport, onProgress: (p: ImportProgress) => void, personId?: number): Promise<ImportResult> {
   const [existing, settings, personAll] = await Promise.all([getAllUserTitles(), getSettings(), personId != null ? getPersonRatings() : Promise.resolve([])]);
   const have = new Map(existing.map((u) => [keyOf(u), u]));
   const theirs = new Map(personAll.filter((r) => r.personId === personId).map((r) => [keyOf(r), r]));
