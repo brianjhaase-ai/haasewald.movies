@@ -20,6 +20,27 @@ interface RemoteMember {
 interface RemoteHousehold {
   m?: Record<string, RemoteMember>;
   wl?: Record<string, unknown>;
+  /** Changed (to the time) by any phone that changes ratings or the watchlist, so the others can check it cheaply. */
+  v?: number;
+}
+
+/**
+ * Cheap check before the full download: each phone stamps `v` when it changes something, so the
+ * others only download everyone's lists when it moved. Needs the updated database rules; until
+ * they're published `v` is never there and every sync downloads everything, as before. Phones
+ * still on an older app don't stamp it, so a full download also happens at least every 10 minutes.
+ */
+let seen: { code: string; v: number; at: number } | null = null;
+const FULL_EVERY_MS = 10 * 60_000;
+
+async function bumpVersion(cfg: FirebaseConfig, code: string): Promise<void> {
+  const v = Date.now();
+  try {
+    await fb.put(cfg, `${base(code)}/v`, v);
+    seen = { code, v, at: Date.now() };
+  } catch {
+    // Rules not updated yet: the others keep doing full downloads.
+  }
 }
 
 
@@ -41,14 +62,19 @@ let lastWrite: { path: string; name: string; snap: string; at: number } | null =
 const REWRITE_MS = 12 * 3600_000;
 
 async function writeMe(cfg: FirebaseConfig, code: string, name: string, force = false): Promise<string> {
+  return (await writeMeFull(cfg, code, name, force)).uid;
+}
+
+async function writeMeFull(cfg: FirebaseConfig, code: string, name: string, force = false): Promise<{ uid: string; wrote: boolean }> {
   const uid = await myUid(cfg);
   const snap = encodeSnapshot(await getAllUserTitles(), await getSubscriptions());
   const path = `${base(code)}/m/${uid}`;
   const n = name.slice(0, 40);
-  if (!force && lastWrite && lastWrite.path === path && lastWrite.name === n && lastWrite.snap === snap && Date.now() - lastWrite.at < REWRITE_MS) return uid;
+  if (!force && lastWrite && lastWrite.path === path && lastWrite.name === n && lastWrite.snap === snap && Date.now() - lastWrite.at < REWRITE_MS) return { uid, wrote: false };
   await fb.put(cfg, path, { name: n, t: Date.now(), snap });
+  const changed = !lastWrite || lastWrite.path !== path || lastWrite.snap !== snap || lastWrite.name !== n;
   lastWrite = { path, name: n, snap, at: Date.now() };
-  return uid;
+  return { uid, wrote: changed };
 }
 
 /** Start a new household with this phone as its first member. */
@@ -130,6 +156,7 @@ export async function leaveHousehold(): Promise<void> {
   if (household && cfg) {
     try {
       const uid = await myUid(cfg);
+      await bumpVersion(cfg, household.code); // while still a member, so the others notice
       await fb.del(cfg, `${base(household.code)}/m/${uid}`);
     } catch {
       // Offline: remove the entry the next time there's a connection.
@@ -183,8 +210,20 @@ async function doSync(): Promise<void> {
     if (now?.code === hh.code) await updateSettings({ household: { ...now, ...patch } });
   };
   try {
-    const uid = await writeMe(cfg, hh.code, hh.myName);
+    const { uid, wrote } = await writeMeFull(cfg, hh.code, hh.myName);
+    if (!wrote && seen?.code === hh.code && Date.now() - seen.at < FULL_EVERY_MS) {
+      // Nothing of ours to send: is there anything new from the others? (a few bytes instead of everyone's lists)
+      const v = await fb.get<number | null>(cfg, `${base(hh.code)}/v`).catch(() => null);
+      const users = await getAllUserTitles();
+      const localWl = users.filter((u) => u.watchlist).map((u) => wlKey(u)).sort().join(',');
+      const knownWl = [...(hh.knownWatchlist ?? [])].sort().join(',');
+      if (typeof v === 'number' && v === seen.v && localWl === knownWl) {
+        await save({ lastSync: new Date().toISOString(), lastError: null });
+        return;
+      }
+    }
     const remote = (await fb.get<RemoteHousehold | null>(cfg, base(hh.code))) ?? {};
+    const fetchedAt = Date.now();
 
     applying = true;
     // Other members' ratings and seen marks.
@@ -220,6 +259,9 @@ async function doSync(): Promise<void> {
       if (u) await fb.put(cfg, `${base(hh.code)}/wl/${k}`, remoteWatchItem(u, hh.myName));
     }
     for (const k of plan.deleteRemote) await fb.del(cfg, `${base(hh.code)}/wl/${k}`);
+    // Tell the other phones something changed; otherwise just remember what was there.
+    if (wrote || plan.pushRemote.length || plan.deleteRemote.length) await bumpVersion(cfg, hh.code);
+    else seen = { code: hh.code, v: typeof remote.v === 'number' ? remote.v : -1, at: fetchedAt };
 
     const watchlistBy: Record<string, string> = {};
     for (const [k, it] of remoteWl) if (it.by) watchlistBy[k] = it.by;

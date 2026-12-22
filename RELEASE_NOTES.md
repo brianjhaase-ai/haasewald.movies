@@ -3,6 +3,7 @@ Version 2.5.1: faster and lighter
 - Family members' ratings count in group picks sooner: when their ratings arrive, this phone fetches the film details it needs right away (up to 200 at a time) instead of 40 per app start.
 - Big imports and Letterboxd syncs no longer make the app recalculate everyone's tastes after every single title; it happens once at the end.
 - Household sharing stops re-uploading your ratings every couple of minutes when nothing changed (still refreshed twice a day), which saves mobile data.
+- Once the updated Firebase rules are published, phones also stop downloading everyone's lists when nobody changed anything: a tiny check first, a full download only when something changed (and at least every 10 minutes). Until then it works as before.
 
 Version 2.5.0: tell the app a service doesn't work for you
 
